@@ -15,7 +15,9 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-TMP = Path(tempfile.mkdtemp(prefix="rlib-test-"))
+# Resolved, as rlib resolves the settings path: on macOS /var is a link to /private/var, and Windows may
+# give the temporary folder a short name (RUNNER~1).
+TMP = Path(tempfile.mkdtemp(prefix="rlib-test-")).resolve()
 CONFIG = TMP / "config.toml"
 CONFIG.write_text("""
 [profile]
