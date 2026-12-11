@@ -1,0 +1,9 @@
+// Demo test set: each demo program and the section of the demo notes it implements.
+// Run:  python -m rlib.evaluate retrieval --file demo/retrieval.jsonl
+// (add --modes auto to search straight from the code, without the local model)
+{"name": "direct sampling of pi", "file": "code/pi_direct.py", "expect": {"source": "Numerical methods", "section": "1.1"}}
+{"name": "Metropolis sampler", "file": "code/metropolis.py", "expect": [{"source": "Numerical methods", "section": "1.2"}, {"source": "Numerical methods", "label": "Algorithm 1.1"}]}
+{"name": "blocking error bars", "file": "code/blocking.py", "expect": {"source": "Numerical methods", "section": "1.3"}}
+{"name": "trapezoidal and Simpson rules", "file": "code/simpson.py", "expect": {"source": "Numerical methods", "section": "2.1"}}
+{"name": "Newton's method", "file": "code/newton.py", "expect": {"source": "Numerical methods", "section": "2.2"}}
+{"name": "velocity Verlet and Euler", "file": "code/leapfrog.py", "expect": [{"source": "Numerical methods", "section": "3.2"}, {"source": "Numerical methods", "section": "3.1"}]}

@@ -1,0 +1,5 @@
+// Demo explain set. Run:  python -m rlib.evaluate explain --file demo/explain.jsonl
+// "question" is optional; with no code it becomes a plain question to the library.
+{"name": "Metropolis acceptance", "file": "code/metropolis.py", "lines": "10-20"}
+{"name": "Simpson weights", "file": "code/simpson.py", "lines": "10-17"}
+{"name": "energy of leapfrog and Euler", "code": "", "question": "Why does the velocity Verlet method keep the energy of an oscillator bounded while Euler's method does not?"}

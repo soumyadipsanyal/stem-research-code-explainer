@@ -1,0 +1,25 @@
+# Your own files. They hold your settings, your books and papers (other people's copyrighted work), the
+# text converted from them, and test sets and reports that quote them. Never commit them to a public fork.
+config.toml
+library/
+prompts/
+tests/retrieval.jsonl
+tests/explain.jsonl
+tests/reports/
+.env
+
+# Made by setup and by building the VS Code extension
+.venv/
+.python/
+dist/
+*.vsix
+vscode-extension/node_modules/
+__pycache__/
+*.py[cod]
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

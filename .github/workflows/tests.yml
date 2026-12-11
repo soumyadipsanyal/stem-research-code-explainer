@@ -1,0 +1,40 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      # The tests use stand-ins for the models (see tests/support.py), so they need neither PyTorch nor
+      # Marker nor a GPU, and download no models.
+      - name: Install what the tests need
+        run: python -m pip install pymupdf numpy httpx fastapi uvicorn mcp
+
+      - name: Run the tests
+        run: python -m unittest discover -s tests -v
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Check the VS Code extension's JavaScript
+        run: |
+          node --check vscode-extension/extension.js
+          node --check vscode-extension/media/panel.js

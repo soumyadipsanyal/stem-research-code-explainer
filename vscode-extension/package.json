@@ -1,0 +1,70 @@
+{
+  "name": "research-library",
+  "displayName": "Research Library",
+  "description": "Shortcuts that pull up the theory behind your code from your own books and papers.",
+  "publisher": "research-library",
+  "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "researchLibrary.theory", "title": "Research Library: Theory for this code" },
+      { "command": "researchLibrary.explain", "title": "Research Library: Explain this code with theory" },
+      { "command": "researchLibrary.ask", "title": "Research Library: Ask the library" },
+      { "command": "researchLibrary.restartServer", "title": "Research Library: Restart server" },
+      { "command": "researchLibrary.showLog", "title": "Research Library: Show server log" }
+    ],
+    "keybindings": [
+      { "command": "researchLibrary.theory", "key": "ctrl+alt+t", "when": "editorTextFocus" },
+      { "command": "researchLibrary.explain", "key": "ctrl+alt+e", "when": "editorTextFocus" },
+      { "command": "researchLibrary.ask", "key": "ctrl+alt+q" }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "researchLibrary", "title": "Research Library", "icon": "media/icon.svg" }
+      ]
+    },
+    "views": {
+      "researchLibrary": [
+        { "type": "webview", "id": "researchLibrary.view", "name": "Theory" }
+      ]
+    },
+    "configuration": {
+      "title": "Research Library",
+      "properties": {
+        "researchLibrary.projectFolder": {
+          "type": "string",
+          "default": "",
+          "description": "Folder you installed the Research Library in (it holds rlib, config.toml and .venv). Leave empty and the first shortcut you use asks for it."
+        },
+        "researchLibrary.serverUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:8765"
+        },
+        "researchLibrary.autoStartServer": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start the library server with VS Code and stop it when VS Code closes."
+        },
+        "researchLibrary.searchOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "When the panel is open, refresh passages (no model) each time you save a code file."
+        },
+        "researchLibrary.contextLines": {
+          "type": "number",
+          "default": 60,
+          "description": "Lines around the cursor to read when there is no selection and no enclosing function."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "katex": "^0.19.1",
+    "marked": "^18.3.0"
+  }
+}

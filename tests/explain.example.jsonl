@@ -1,0 +1,10 @@
+// Copy this file to tests/explain.jsonl (git ignores that name) and replace the examples with your own.
+// Then:  python -m rlib.evaluate explain     (or add  --compare qwen3.5:9b claude  to compare models)
+//
+// One test per line: "name", the code as in retrieval.example.jsonl ("file" and "lines", or "code"),
+// and an optional "question". With "code": "" and a question, it is a plain question to the library.
+//
+// These examples use the demo ('python -m rlib demo', then 'python -m rlib ingest'):
+{"name": "Metropolis acceptance", "file": "../demo/code/metropolis.py", "lines": "10-20"}
+{"name": "Simpson weights", "file": "../demo/code/simpson.py", "lines": "10-17", "question": "Why are the weights 1, 4, 2, 4, ..., 4, 1?"}
+{"name": "symmetric proposals", "code": "", "question": "Why does the Metropolis rule need a symmetric proposal?"}

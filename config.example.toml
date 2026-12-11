@@ -1,0 +1,96 @@
+# Research Library settings.
+#
+# This file holds the defaults and comes with the app. 'python -m rlib init' copies it to config.toml with
+# your answers. Edit config.toml, which is yours (git ignores it). A setting missing from config.toml takes
+# its value from this file, so updates can add settings without touching yours.
+# Paths are relative to the folder config.toml is in, unless absolute.
+# Restart the server (in VS Code: "Research Library: Restart server") after changing anything.
+
+[profile]
+# What your research is about, in a few words. The prompts use it ("You read code from a research project
+# in ..."), and Claude Code is told what the library covers.
+field = "mathematics or physics"
+# Optional: the subjects of your books and papers, for Claude Code, e.g. "statistical physics, Monte Carlo
+# methods, finite elements". Empty: the field above.
+subjects = ""
+# Language and spelling of the answers, e.g. "British English", "American English", "German".
+language = "English"
+
+[paths]
+library = "library"          # holds inbox/, books/, papers/, converted/, failed/ and index.db
+
+[server]
+host = "127.0.0.1"
+port = 8765
+watch_inbox = true           # ingest PDFs dropped into library/inbox while the server runs
+watch_seconds = 10
+
+[viewer]
+# How clicking a citation opens its PDF. "auto": Edge on Windows (it honours #page=N, so the PDF opens at
+# the cited page); the default PDF viewer on macOS and Linux (which opens at the first page).
+# Or give a command. {uri} = file:///...pdf#page=N, {path} = the PDF's path, {page} = the PDF page. E.g.
+#   SumatraPDF (Windows): '"C:\Program Files\SumatraPDF\SumatraPDF.exe" -reuse-instance -page {page} "{path}"'
+#   Okular (Linux):       'okular -p {page} "{path}"'
+#   Zathura (Linux):      'zathura -P {page} "{path}"'
+pdf_command = "auto"
+
+[convert]
+engine = "marker"            # "marker" (equations come out as LaTeX; best on a GPU) or "pymupdf" (text layer, fast)
+max_pages = 0                # 0 = whole PDF; set e.g. 5 to try a converter quickly
+# OCR every page instead of trusting the PDF's text layer where Marker judges it fine. Marker otherwise
+# mixes both page by page, and text layers often flatten inline maths (P_mu becomes "P<sup>µ</sup>") or
+# encode symbols wrongly (some publishers' PDFs give "=" as "¼"). Slower: several seconds per page.
+# Set false for clean born-digital PDFs.
+force_ocr = true
+
+[embed]
+model = "BAAI/bge-m3"                  # downloaded from Hugging Face on first use (about 2.3 GB)
+reranker = "BAAI/bge-reranker-v2-m3"   # about 2.3 GB; "" skips reranking (faster, a little less accurate)
+device = "auto"              # "auto" (NVIDIA GPU, else Apple GPU, else CPU), "cuda", "mps" or "cpu"
+batch_size = 16
+
+[search]
+top_k = 5                    # passages shown in the panel
+candidates = 40              # passages sent to the reranker
+# Long sections are split at paragraph breaks into parts of at most this many characters. The reranker
+# reads only about the first 1,500 characters of a passage, so longer parts are judged on their start.
+# Run 'python -m rlib reindex' after changing this.
+max_chunk_chars = 1500
+
+[llm]
+# query_backend writes a search query from your code. Keep it local: it has to be fast.
+query_backend = "ollama"
+# explain_backend writes the Explain and Ask answers:
+#   "ollama"    always the local model (nothing leaves your computer)
+#   "auto"      Claude if ANTHROPIC_API_KEY is set, otherwise the local model
+#   "anthropic" Claude; falls back to the local model without a key or once the monthly cap is reached
+explain_backend = "ollama"
+
+[ollama]
+url = "http://127.0.0.1:11434"         # Ollama's usual address
+# Writes search queries and answers. With this model and the search models the app needs about 10.5 GB
+# of GPU memory; on a smaller GPU choose a smaller model (https://ollama.com/library).
+model = "qwen3.5:9b"
+keep_alive = "15m"           # the model unloads after this long without a request
+num_ctx = 12288
+# If nothing answers at url, the server starts Ollama itself and stops it again when it exits.
+#   exe = "auto"   find Ollama: on PATH, where its installer puts it, then in search_folders below
+#   exe = ""       never start Ollama: you run it yourself (for example the Ollama app)
+#   exe = '...'    the full path of the ollama executable to start
+exe = "auto"
+# The models folder for an Ollama the server starts. "" = Ollama's default (or OLLAMA_MODELS if set).
+models_dir = ""
+# Extra folders to search for a portable Ollama and a models folder that already holds the model, e.g.
+# another app's private copy, so nothing is downloaded twice. They are only read, never changed.
+# Example: search_folders = ['D:\Apps\some-app']
+search_folders = []
+
+[anthropic]
+# Optional. Used only when explain_backend is "auto" or "anthropic" and the ANTHROPIC_API_KEY environment
+# variable is set. Never put the key in this file. The prices only feed the monthly cap: check them
+# against Anthropic's current price list.
+model = "claude-haiku-5-5"
+max_tokens = 900
+monthly_cap_usd = 5.0        # Explain switches back to the local model once this month's spend reaches this
+price_in_per_mtok = 0.10     # US$ per million input tokens
+price_out_per_mtok = 0.50    # US$ per million output tokens

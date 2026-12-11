@@ -1,0 +1,18 @@
+// Copy this file to tests/retrieval.jsonl (git ignores that name, as it names your code and your books)
+// and replace the examples with your own: pieces of your code, each with the place in your library that
+// explains it. Then:  python -m rlib.evaluate retrieval
+//
+// One test per line:
+//   "name"    anything
+//   "file"    the code: an absolute path, or relative to this folder. "lines": "12-48" takes part of it.
+//   "code"    the code itself, instead of "file" (add "filename": "x.py" to say what language it is)
+//   "expect"  {"source": "Smith", "section": "2.1"}       that section or any subsection of it
+//             {"source": "Smith", "heading_contains": "detailed balance"}
+//             {"source": "Smith", "label": "Algorithm 4.2"}
+//             or a list of these when several places are right (any one counts)
+//   "source" is part of the short name that 'python -m rlib list' shows.
+//
+// These examples use the demo ('python -m rlib demo', then 'python -m rlib ingest'):
+{"name": "Metropolis sampler", "file": "../demo/code/metropolis.py", "lines": "10-20", "expect": [{"source": "Numerical methods", "section": "1.2"}, {"source": "Numerical methods", "label": "Algorithm 1.1"}]}
+{"name": "Simpson's rule", "file": "../demo/code/simpson.py", "lines": "10-17", "expect": {"source": "Numerical methods", "heading_contains": "Simpson"}}
+{"name": "Newton step", "code": "x_new = x - f(x) / df(x)\nif abs(x_new - x) < tol:\n    return x_new", "filename": "roots.py", "expect": {"source": "Numerical methods", "section": "2.2"}}
