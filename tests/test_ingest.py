@@ -6,12 +6,13 @@ import io
 import shutil
 import sys
 import unittest
+import weakref
 from unittest import mock
 
 import pymupdf
 
 from rlib import __main__ as cli
-from rlib import config, convert, ingest, store
+from rlib import config, convert, ingest, store, textlayer
 
 
 def put(name: str, text: str, **how):
@@ -54,11 +55,12 @@ class Adding(unittest.TestCase):
 
     def test_a_pdf_that_cannot_be_read(self):
         put("λ secret.pdf", "Whales sing.", encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="one", owner_pw="two")
-        (config.paths()["inbox"] / "λ letter.pdf").write_text("Dear reader", encoding="utf-8")
+        for name, text in (("letter", "Dear reader"), ("sign-in", "<!DOCTYPE html><html><body><p>Sign in to read this.</p></body></html>")):
+            (config.paths()["inbox"] / f"λ {name}.pdf").write_text(text, encoding="utf-8")
         with self.assertLogs("rlib.ingest", "ERROR"):
             self.assertEqual(ingest.scan_inbox(), [])
-        self.assertEqual(found("λ"), ["failed/λ letter.pdf", "failed/λ letter.pdf.txt", "failed/λ secret.pdf", "failed/λ secret.pdf.txt"])
-        for name, why in (("letter", "not a PDF"), ("secret", "password")):
+        self.assertEqual(found("λ"), [f"failed/λ {name}.pdf{note}" for name in ("letter", "secret", "sign-in") for note in ("", ".txt")])
+        for name, why in (("letter", "not a PDF"), ("sign-in", "not a PDF"), ("secret", "password")):
             note = (config.paths()["failed"] / f"λ {name}.pdf.txt").read_text(encoding="utf-8")
             self.assertIn(why, note.splitlines()[0])
 
@@ -87,6 +89,26 @@ class Adding(unittest.TestCase):
         self.assertEqual(found("crab"), ["inbox/crab.pdf"])
         self.look(1)
         self.assertEqual(found("crab"), ["papers/crab.pdf"])
+
+    def test_a_crash_while_reading_lets_go_of_the_pdf(self):
+        put("prawn.pdf", "Prawns swim backwards.")
+
+        class Part:  # only the garbage collector frees it, and then what it was made from can go too
+            def __init__(self, source):
+                self.me = self
+                weakref.finalize(self, id, source)
+
+        def crash(pdf, engine):  # as PDFium holds a document, its page and the page's text
+            text = Part(Part(pymupdf.open(pdf)))  # noqa: F841
+            raise RuntimeError("out of memory")
+
+        with mock.patch.object(convert, "convert", side_effect=crash), self.assertLogs("rlib.ingest", "ERROR"):
+            self.look(3)
+        self.assertEqual(found("prawn"), ["failed/prawn.pdf", "failed/prawn.pdf.txt"])
+
+    def test_a_missing_pdf_is_not_called_damaged(self):
+        with self.assertRaisesRegex(Exception, "no such file"):
+            textlayer.document(config.paths()["papers"] / "moved away.pdf")
 
     def test_a_full_disk_is_not_taken_for_an_open_file(self):
         path = put("seal.pdf", "Seals dive deep.")
@@ -120,6 +142,16 @@ class Adding(unittest.TestCase):
         self.assertEqual(found("whelk"), ["failed/whelk 2.pdf", "failed/whelk 2.pdf.txt", "papers/whelk 1.pdf", "papers/whelk 3.PDF"])
         self.assertEqual(len(list(folder.iterdir())), 3)  # yours stay where they are
         self.assertIn("whelk 2.pdf: FAILED: this file is damaged, or it is not a PDF (a copy is in library/failed)", out.getvalue())
+
+    def test_a_running_server_adds_the_inbox_itself(self):
+        put("otter.pdf", "Otters hold hands.")
+        for library, place in ((str(config.paths()["library"]), "inbox"), ("that of another copy of the app", "papers")):
+            answer = mock.Mock(json=lambda: {"library": library, "sources": 3})
+            with mock.patch.dict(config.load()["server"], watch_inbox=True), mock.patch("httpx.get", return_value=answer), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                cli.main(["ingest"])
+            self.assertEqual(found("otter"), [f"{place}/otter.pdf"])
+            self.assertEqual("The server is running" in out.getvalue(), place == "inbox")
 
     @unittest.skipUnless(sys.platform == "win32", "only Windows keeps an open file in its place")
     def test_moving_is_all_or_nothing(self):

@@ -3,7 +3,7 @@
   "displayName": "Research Library",
   "description": "Shortcuts that pull up the theory behind your code from your own books and papers.",
   "publisher": "research-library",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "GPL-3.0-or-later",
   "private": true,
   "engines": { "vscode": "^1.85.0" },
@@ -39,7 +39,7 @@
         "researchLibrary.projectFolder": {
           "type": "string",
           "default": "",
-          "description": "Folder you installed the Research Library in (it holds rlib, config.toml and .venv). Leave empty and the first shortcut you use asks for it."
+          "description": "The folder the Research Library is installed in (it holds rlib, config.toml and .venv). Setup fills this in. If the folder is not there, the first shortcut you use asks for it."
         },
         "researchLibrary.serverUrl": {
           "type": "string",
@@ -62,9 +62,5 @@
         }
       }
     }
-  },
-  "dependencies": {
-    "katex": "^0.19.1",
-    "marked": "^18.3.0"
   }
 }

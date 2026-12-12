@@ -114,6 +114,7 @@ def health():
     backend, note = llm.explain_backend()
     return {
         "ok": True,
+        "library": str(config.paths()["library"]),
         "search": STATE["search"],  # "keywords" or "models"
         "search_ready": STATE["search_ready"],
         "llm_ready": STATE["llm_ready"],

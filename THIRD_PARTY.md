@@ -4,8 +4,8 @@ Research Library is licensed under the GNU General Public License, version 3 or 
 imports PyMuPDF, which is AGPL-3.0 (or commercial), and in the full version Marker, which is GPL-3.0-or-later,
 so its own licence has to be compatible with both.
 
-None of the software or models below is included in this repository. Setup downloads them from their
-usual sources, and each comes with its own licence. The licences below were read from the installed
+Only the VS Code extension's two libraries are included in this repository. Setup downloads the rest from its
+usual sources, and each part comes with its own licence. The licences below were read from the installed
 packages and the models' cards. Versions change, so check the current terms if they matter to you, for
 example for commercial use.
 
@@ -56,10 +56,11 @@ If you choose another Ollama model, its own licence applies.
 
 | Package | Used for | Licence |
 |---|---|---|
-| KaTeX | showing equations in the panel | MIT |
-| marked | showing Markdown in the panel | MIT |
+| KaTeX 0.19.1 | showing equations in the panel | MIT, its fonts SIL Open Font License 1.1 |
+| marked 18.3.0 | showing Markdown in the panel | MIT |
 
-They are bundled into the extension when you build it.
+The files that the panel needs are in `vscode-extension/lib`, as they are in the npm packages `katex` and `marked`,
+with their licences beside them. To update one, copy the same files from its newer package.
 
 ## Programs you install yourself
 

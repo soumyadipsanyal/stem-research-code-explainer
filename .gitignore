@@ -8,7 +8,7 @@ tests/explain.jsonl
 tests/reports/
 .env
 
-# Made by setup and by building the VS Code extension
+# Made by setup (node_modules: by building the VS Code extension, before version 0.3.0)
 .venv/
 .python/
 dist/

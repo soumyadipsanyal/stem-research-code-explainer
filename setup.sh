@@ -95,12 +95,7 @@ if [ "$kind" = full ]; then
   "$PY" -c "from rlib import embed, search; search.method() == 'models' and embed.warm(); print('done')"
 fi
 
-vsix="$(ls vscode-extension/*.vsix 2>/dev/null | tail -n 1 || true)"
-if [ -n "$vsix" ] && command -v code >/dev/null 2>&1; then
-  code --install-extension "$vsix" --force
-else
-  echo 'VS Code extension: see "Getting started" in README.md to build and install it.'
-fi
+"$PY" -m rlib vscode || true  # it says what to do
 
 "$PY" -m rlib doctor
 echo

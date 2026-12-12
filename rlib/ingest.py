@@ -133,7 +133,8 @@ def _let_go(error: BaseException | None) -> None:
     while error is not None:
         traceback.clear_frames(error.__traceback__)
         error = error.__cause__ or error.__context__
-    gc.collect()
+    for _ in range(3):  # PDFium, which Marker reads with, frees a page's text first, then the page, then the document
+        gc.collect()
 
 
 def ingest_file(pdf: Path, engine: str | None = None, move: bool = True) -> int | None:

@@ -83,19 +83,7 @@ if "%KIND%"=="full" (
 )
 
 echo.
-rem Labels rather than ( ) blocks, so a folder name with brackets in it cannot break the script.
-set "VSIX="
-for %%V in ("%~dp0vscode-extension\*.vsix") do set "VSIX=%%~fV"
-if not defined VSIX goto :no_vsix
-where code >nul 2>nul || goto :vsix_by_hand
-call code --install-extension "%VSIX%" --force
-goto :after_vsix
-:vsix_by_hand
-echo In VS Code: Extensions, the ... menu, Install from VSIX, and pick %VSIX%
-goto :after_vsix
-:no_vsix
-echo VS Code extension: see "Getting started" in README.md to build and install it.
-:after_vsix
+"%PY%" -m rlib vscode
 
 echo.
 "%PY%" -m rlib doctor

@@ -77,7 +77,7 @@ equations, scanned pages and explanations.
   macOS, but the app has seen little use there.
 - Python 3.11 or newer (3.11 or 3.12 for the full version: Marker 1.x does not install on newer ones). If you
   have none, setup can put a private copy in the app's folder with [uv](https://docs.astral.sh/uv/).
-- VS Code for the shortcuts, and Node.js once, to build the extension. Claude Code is optional.
+- VS Code for the shortcuts. Claude Code is optional.
 
 The full version also needs:
 
@@ -99,9 +99,9 @@ In the commands below, `python` means the app's own Python: `.venv\Scripts\pytho
 
 Setup makes a Python environment in `.venv` inside the folder (nothing is installed system-wide), installs the
 libraries, and asks what your research is about and the language of the answers. It writes your answers to
-`config.toml` and checks everything. For the full version it also installs PyTorch for your graphics card,
-downloads the search models and asks which language model to use. `setup.bat small` and `setup.bat full` choose a
-version without the question. You can run it again at any time.
+`config.toml`, puts the extension into VS Code and checks everything. For the full version it also installs
+PyTorch for your graphics card, downloads the search models and asks which language model to use. `setup.bat small`
+and `setup.bat full` choose a version without the question. You can run it again at any time.
 
 **2. Try the demo.**
 
@@ -112,17 +112,13 @@ version without the question. You can run it again at any time.
 Newton's method, the leapfrog method) in `library/inbox`, and `ingest` reads and indexes it. In the full
 version, the first PDF downloads Marker's models.
 
-**3. Install the VS Code extension.** Build it once (this needs [Node.js](https://nodejs.org)):
+**3. Press the shortcut.** Open the `demo` folder in VS Code, open `code/metropolis.py`, put the cursor inside
+`metropolis` and press Ctrl+Alt+T. The extension starts the library server when VS Code starts and stops it when
+VS Code closes. (In the full version the models take about 20 seconds to load.)
 
-    cd vscode-extension
-    npm install
-    npx @vscode/vsce package --allow-missing-repository
-    code --install-extension research-library-0.2.0.vsix
-
-Now open the `demo` folder in VS Code, open `code/metropolis.py`, put the cursor inside `metropolis` and press
-Ctrl+Alt+T. The first time, the extension asks for the folder you installed the Research Library in. From then on
-it starts the library server when VS Code starts and stops it when VS Code closes. (In the full version the
-models take about 20 seconds to load.)
+If you install VS Code later, run `python -m rlib vscode` to put the extension into it. In an editor made from
+VS Code, such as VSCodium or Cursor, choose Extensions, the ... menu, Install from VSIX, and the file
+`vscode-extension/research-library.vsix`, which setup has made.
 
 **4. Add your own books and papers.** Drop PDFs into `library/inbox`. While the server runs it picks them
 up within 10 seconds; otherwise run `python -m rlib ingest`. You can also name files and folders:
@@ -137,6 +133,9 @@ later does not mean reading them again. With Marker a long book takes a while. Y
 adds the library to Claude Code for all your projects (or prints the command if Claude Code is not
 installed). Check it with `/mcp` in Claude Code, then ask for example "search my library for the detailed
 balance condition and check my sampler against it".
+
+**To update,** close VS Code, get the new code (`git pull`, or copy the contents of a new ZIP over the folder) and
+run setup again. Your settings and your library stay as they are.
 
 ## Written explanations
 
@@ -185,6 +184,8 @@ a change (in VS Code: "Research Library: Restart server").
   are born-digital and their text is clean.
 - **From small to full.** Run `setup.bat full` or `./setup.sh full`. New PDFs are then read by Marker. For the
   ones you already have, `python -m rlib reindex --engine marker` reads them again (a few seconds a page).
+- **The panel in VS Code.** It is plain JavaScript and CSS, in `vscode-extension/`, with nothing to compile. After a
+  change, run `python -m rlib vscode` and restart VS Code.
 - **The PDF viewer.** `[viewer] pdf_command`: by default Edge on Windows, which opens the PDF at the cited
   page, and your default viewer elsewhere. Examples for SumatraPDF, Okular and Zathura are in
   `config.example.toml`.
@@ -224,6 +225,7 @@ The demo has its own set: `python -m rlib.evaluate retrieval --file demo/retriev
     python -m rlib search "query"
     python -m rlib prompts               copy the prompts for editing
     python -m rlib pull MODEL            download an Ollama model
+    python -m rlib vscode                put the extension into VS Code (setup does this)
     python -m rlib claude-code           add the library to Claude Code
     python -m rlib usage                 Claude spend by month
     python -m rlib serve                 run the server (VS Code does this for you)
@@ -237,6 +239,7 @@ with a double-click; on Linux and macOS there are `start.sh` and `stop.sh`.
 
 - Run `python -m rlib doctor`. It shows which version you have, the settings file, how PDFs are read and
   searched, Ollama, the server and the library.
+- The shortcuts do nothing in VS Code: run `python -m rlib vscode` and restart VS Code.
 - The server's log is `library/server.log` (in VS Code: "Research Library: Show server log").
 - A PDF that could not be read goes to `library/failed`, with a text file beside it that says why. On Windows, one
   that another program has open stays in `library/inbox` until you close it there.

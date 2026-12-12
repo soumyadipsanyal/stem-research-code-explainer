@@ -588,10 +588,13 @@ def document(pdf: Path) -> pymupdf.Document:
     doc = None
     try:
         doc = pymupdf.open(pdf)
-    except FileNotFoundError:
+    except pymupdf.FileNotFoundError:
         raise
     except Exception:
         pass
+    if doc is not None and not doc.is_pdf:  # such as a publisher's sign-in page, saved as paper.pdf
+        doc.close()
+        doc = None
     if doc is None:  # not raised above: the error would keep the file open, and Windows does not move an open file
         raise RuntimeError("this file is damaged, or it is not a PDF")
     if doc.needs_pass:

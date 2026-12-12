@@ -14,6 +14,7 @@
   python -m rlib search "query text"
   python -m rlib prompts                       copy the prompts to prompts/ so you can edit them
   python -m rlib pull MODEL                    download an Ollama model (e.g. qwen3.5:9b)
+  python -m rlib vscode                        put the extension into VS Code (setup does this)
   python -m rlib claude-code                   make the library available to Claude Code (MCP server)
   python -m rlib usage                         Claude spend by month (only if you use Claude)
   python -m rlib serve                         run the server (VS Code starts it for you)
@@ -80,10 +81,20 @@ def add_to_claude_code() -> int:
     return 0 if ok else 1
 
 
+def _server() -> dict | None:
+    """What this library's server says about itself, or None if it is not running."""
+    import httpx
+
+    srv = config.load()["server"]
+    try:
+        h = httpx.get(f"http://{srv['host']}:{srv['port']}/health", timeout=1).json()
+    except (httpx.HTTPError, ValueError):
+        return None
+    return h if h.get("library") == str(config.paths()["library"]) else None  # not that of another copy of the app
+
+
 def doctor() -> None:
     import os
-
-    import httpx
 
     from . import convert, embed, llm, search
     from .ollama_paths import find_ollama, has_model
@@ -121,12 +132,8 @@ def doctor() -> None:
     print("ollama running at", o["url"], ":", llm.OLLAMA.reachable())
     print("explain backend:", cfg["llm"]["explain_backend"], "| ANTHROPIC_API_KEY set:",
           bool(os.environ.get("ANTHROPIC_API_KEY")), f"| Claude spend this month ${llm.month_spend():.4f}")
-    srv = cfg["server"]
-    try:
-        h = httpx.get(f"http://{srv['host']}:{srv['port']}/health", timeout=1).json()
-        print("server: running |", h["sources"], "sources,", h["chunks"], "chunks")
-    except httpx.HTTPError:
-        print("server: not running")
+    h = _server()
+    print(f"server: running | {h['sources']} sources, {h['chunks']} chunks" if h else "server: not running")
     rows = store.sources()
     print("library:", len(rows), "sources in", config.paths()["library"])
     plain = sum(s["engine"] == "pymupdf" for s in rows)
@@ -168,6 +175,7 @@ def main(argv=None) -> None:
     s.add_argument("query"); s.add_argument("-k", type=int, default=5, help="how many passages (default: 5)")
     sub.add_parser("prompts", help="copy the prompts to prompts/ for editing")
     pl = sub.add_parser("pull", help="download a language model with Ollama"); pl.add_argument("model")
+    sub.add_parser("vscode", help="put the extension into VS Code")
     sub.add_parser("claude-code", help="add the library to Claude Code as an MCP server")
     sub.add_parser("usage", help="show what Claude has cost, by month")
     sub.add_parser("serve", help="run the server (VS Code does this for you)")
@@ -190,6 +198,10 @@ def main(argv=None) -> None:
         wizard.run(interactive=not args.yes, force=args.force, field=args.field, language=args.language,
                    model=args.model)
         return
+    if args.cmd == "vscode":
+        from . import vscode
+
+        sys.exit(vscode.install())
     if args.cmd == "claude-code":
         sys.exit(add_to_claude_code())
     try:
@@ -221,6 +233,10 @@ def _run(args) -> None:
         from . import ingest
 
         if not args.paths:
+            if config.load()["server"]["watch_inbox"] and (h := _server()):  # the two would get in each other's way
+                print("The server is running and adds the PDFs in the inbox by itself, one after the other. "
+                      f"'python -m rlib list' shows what is in the library ({h['sources']} source(s) now).")
+                return
             ids = ingest.scan_inbox()
             print(f"ingested {len(ids)} new source(s)")
             return

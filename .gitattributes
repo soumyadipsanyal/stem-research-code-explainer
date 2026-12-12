@@ -3,3 +3,5 @@
 *.bat text eol=crlf
 *.pdf binary
 *.png binary
+# KaTeX and marked, exactly as their authors published them
+vscode-extension/lib/** -text linguist-vendored

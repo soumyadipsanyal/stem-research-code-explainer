@@ -130,7 +130,7 @@ def run(path: Path | None = None, interactive: bool = True, force: bool = False,
 Next:
   {py} -m rlib demo          a small sample PDF to try things on (or put your own PDFs in library/inbox)
   {py} -m rlib ingest        convert and index what is in the inbox
-  Then install the VS Code extension (README.md, "Getting started", step 3) and press Ctrl+Alt+T in a code file.
+  {py} -m rlib vscode        put the extension into VS Code (setup does this), for Ctrl+Alt+T in a code file
   {py} -m rlib claude-code   make the library available to Claude Code""")
     if not full:
         print("This is the small version: it finds the passages for your code. Written explanations (Ctrl+Alt+E) need a\n"

@@ -3,7 +3,7 @@
 Shortcuts that pull up the theory behind your code from your own books and papers. The extension is the
 front end of the Research Library app in the folder above this one: it starts the app's local server,
 sends it your code, and shows the passages and explanations in a panel beside your code. See the README
-in that folder for setting up the app.
+in that folder for setting up the app, which also puts this extension into VS Code.
 
 ## Commands
 
@@ -22,23 +22,20 @@ or with the viewer you set in `[viewer]` in config.toml.
 
 | Setting | Default | |
 |---|---|---|
-| researchLibrary.projectFolder | (empty) | The folder you installed the Research Library in. If it is empty, the first shortcut you use asks for it. |
+| researchLibrary.projectFolder | filled in by setup | The folder the Research Library is installed in. If it is not there, the first shortcut you use asks for it. |
 | researchLibrary.serverUrl | http://127.0.0.1:8765 | Must match `[server]` in config.toml. |
 | researchLibrary.autoStartServer | true | Start the library server with VS Code and stop it when VS Code closes. |
 | researchLibrary.searchOnSave | true | While the panel is open, refresh the passages (without the language model) each time you save. |
 | researchLibrary.contextLines | 60 | Lines around the cursor to read when nothing is selected and the cursor is not inside a function. |
 
-## Building and installing
+## Changing it
 
-You need Node.js. In this folder:
-
-    npm install
-    npx @vscode/vsce package --allow-missing-repository
-    code --install-extension research-library-0.2.0.vsix
-
-Or, in VS Code: Extensions, the ... menu, Install from VSIX, and choose the .vsix file in this folder. When you
-run the app's setup again, it installs that file too.
+It is plain JavaScript and CSS, with nothing to compile. Change the files in the app's `vscode-extension` folder, run
+`python -m rlib vscode` in the app's folder with the app's Python, and restart VS Code. The command makes the
+package `research-library.vsix` from that folder and installs it. `extension.js` is the part that runs in VS Code,
+`media/` is the panel, and `lib/` has the two libraries that the panel uses.
 
 ## Licence
 
-GPL-3.0-or-later, like the rest of the Research Library (see LICENSE).
+GPL-3.0-or-later, like the rest of the Research Library (see LICENSE). `lib/` has KaTeX (MIT, its fonts under the SIL
+Open Font License 1.1) and marked (MIT), each with its licence beside it.

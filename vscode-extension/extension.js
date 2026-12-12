@@ -241,8 +241,7 @@ class Provider {
     this.view = view;
     this.ready = false;
     const ext = this.ctx.extensionUri;
-    const nm = vscode.Uri.joinPath(ext, "node_modules");
-    view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(ext, "media"), nm] };
+    view.webview.options = { enableScripts: true, localResourceRoots: ["media", "lib"].map((d) => vscode.Uri.joinPath(ext, d)) };
     const u = (...p) => view.webview.asWebviewUri(vscode.Uri.joinPath(ext, ...p));
     const nonce = crypto.randomBytes(16).toString("hex");
     const csp = [
@@ -254,7 +253,7 @@ class Provider {
     ].join("; ");
     view.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
-<link rel="stylesheet" href="${u("node_modules", "katex", "dist", "katex.min.css")}">
+<link rel="stylesheet" href="${u("lib", "katex", "katex.min.css")}">
 <link rel="stylesheet" href="${u("media", "panel.css")}">
 </head><body>
 <div id="status" class="status">Ctrl+Alt+T theory · Ctrl+Alt+E explain · Ctrl+Alt+Q ask</div>
@@ -263,8 +262,8 @@ class Provider {
 <div id="results"></div>
 <form id="askform"><textarea id="q" rows="2" placeholder="Ask the library... (Enter to send, Shift+Enter for a new line)"></textarea>
 <label><input type="checkbox" id="withcode"> include selected code</label><button type="submit">Ask</button></form>
-<script nonce="${nonce}" src="${u("node_modules", "katex", "dist", "katex.min.js")}"></script>
-<script nonce="${nonce}" src="${u("node_modules", "marked", "lib", "marked.umd.js")}"></script>
+<script nonce="${nonce}" src="${u("lib", "katex", "katex.min.js")}"></script>
+<script nonce="${nonce}" src="${u("lib", "marked", "marked.umd.js")}"></script>
 <script nonce="${nonce}" src="${u("media", "panel.js")}"></script>
 </body></html>`;
     view.webview.onDidReceiveMessage(async (m) => {
