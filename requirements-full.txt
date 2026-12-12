@@ -1,0 +1,12 @@
+# The full version: Marker and the search models, for a computer with a graphics card. Python 3.11 or 3.12.
+# Install PyTorch for your hardware first ('setup.bat full' and './setup.sh full' do this).
+-r requirements.txt
+sentence-transformers>=4.0
+# Parallel chunked downloads from Hugging Face. Without it each model file comes over a single connection,
+# which can be slow for the 4.5 GB of search models.
+hf_xet>=1.1
+# Marker 1.x runs its equation model inside PyTorch. Marker 2.x needs Docker/vLLM or llama.cpp for that,
+# so stay on 1.x.
+marker-pdf>=1.8,<2
+# marker 1.10's markdown renderer imports six but marker does not declare it (missing on a clean venv).
+six

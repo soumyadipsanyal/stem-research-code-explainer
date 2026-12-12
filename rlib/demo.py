@@ -32,7 +32,7 @@ li { margin: 0 0 3pt 0; }
 
 def to_html(md: str) -> str:
     """Just enough Markdown for the notes: ## and ### headings, paragraphs, '> ' lines for displayed
-    equations, '- ' lists, ``` blocks, `code` and **bold**."""
+    equations, x_i and x_(n+1) for indices, '- ' lists, ``` blocks, `code` and **bold**."""
     out: list[str] = []
     para: list[str] = []
     eq: list[str] = []
@@ -42,6 +42,7 @@ def to_html(md: str) -> str:
     def inline(s: str) -> str:
         s = html.escape(s, quote=False)
         s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+        s = re.sub(r"_(?:\(([^()]+)\)|(\w+))", lambda m: f"<sub>{m[1] or m[2]}</sub>", s)
         return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", s)
 
     def close() -> None:

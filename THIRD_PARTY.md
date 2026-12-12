@@ -1,8 +1,8 @@
 # Third-party software and models
 
 Research Library is licensed under the GNU General Public License, version 3 or later (see LICENSE). It
-imports Marker, which is GPL-3.0-or-later, and PyMuPDF, which is AGPL-3.0 (or commercial), so its own
-licence has to be compatible with both.
+imports PyMuPDF, which is AGPL-3.0 (or commercial), and in the full version Marker, which is GPL-3.0-or-later,
+so its own licence has to be compatible with both.
 
 None of the software or models below is included in this repository. Setup downloads them from their
 usual sources, and each comes with its own licence. The licences below were read from the installed
@@ -11,21 +11,28 @@ example for commercial use.
 
 ## Python packages
 
+Both versions:
+
 | Package | Used for | Licence |
 |---|---|---|
-| marker-pdf (1.x) | PDF to Markdown, with equations as LaTeX | GPL-3.0-or-later |
-| surya-ocr | layout and OCR models' code, used by Marker | GPL-3.0-or-later |
-| PyMuPDF | reading PDFs, the fast converter, the demo PDF | GNU AGPL-3.0, or a commercial licence from Artifex |
-| pypdfium2 | PDF rendering, used by Marker | (Apache-2.0 or BSD-3-Clause) and PDFium's third-party licences |
-| pdftext | PDF text, used by Marker | Apache-2.0 |
-| PyTorch | runs the models | BSD-3-Clause |
-| sentence-transformers, transformers | the embedding model and the reranker | Apache-2.0 |
-| hf-xet | faster downloads from Hugging Face | Apache-2.0 |
+| PyMuPDF | reading PDFs, the demo PDF | GNU AGPL-3.0, or a commercial licence from Artifex |
 | NumPy | vectors | BSD-3-Clause, with parts under 0BSD, MIT, Zlib and CC0-1.0 |
 | FastAPI | the local HTTP server | MIT |
 | uvicorn | runs the server | BSD-3-Clause |
 | httpx | HTTP client | BSD-3-Clause |
 | mcp | the MCP server for Claude Code | MIT |
+
+The full version also installs:
+
+| Package | Used for | Licence |
+|---|---|---|
+| marker-pdf (1.x) | PDF to Markdown, with equations as LaTeX | GPL-3.0-or-later |
+| surya-ocr | layout and OCR models' code, used by Marker | GPL-3.0-or-later |
+| pypdfium2 | PDF rendering, used by Marker | (Apache-2.0 or BSD-3-Clause) and PDFium's third-party licences |
+| pdftext | PDF text, used by Marker | Apache-2.0 |
+| PyTorch | runs the models | BSD-3-Clause |
+| sentence-transformers, transformers | the embedding model and the reranker | Apache-2.0 |
+| hf-xet | faster downloads from Hugging Face | Apache-2.0 |
 | six | needed by Marker's Markdown renderer | MIT |
 
 Checked with marker-pdf 1.10.2, surya-ocr 0.17.1 and PyMuPDF 2.2. PyMuPDF 2.2 also installs two
@@ -33,6 +40,8 @@ companion packages from Artifex, pymupdf-layout and pymupdf4llm, which carry no 
 their package files. This app does not use them directly.
 
 ## Models
+
+The small version uses none of these, unless you add a language model.
 
 | Model | Used for | Licence | Downloaded from, size |
 |---|---|---|---|

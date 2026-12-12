@@ -1,4 +1,5 @@
-"""Chat backends: a local model through Ollama, and (optional) Claude. Both stream text."""
+"""Chat backends: a local model through Ollama, and Claude. Both stream text, and both are optional: without one,
+searches go by the words in the code, and Explain and Ask show the passages without an answer."""
 from __future__ import annotations
 
 import json
@@ -13,7 +14,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from . import config, lifetime
+from . import config, embed, lifetime
 from .ollama_paths import find_ollama
 
 log = logging.getLogger("rlib.llm")
@@ -22,6 +23,10 @@ _usage_lock = threading.Lock()
 
 class BackendError(RuntimeError):
     pass
+
+
+class NotSetUp(BackendError):
+    """There is no language model to ask. Nothing is broken."""
 
 
 # ---------------------------------------------------------------- Ollama
@@ -42,10 +47,15 @@ class Ollama:
         self.proc: subprocess.Popen | None = None
         self._job = None  # from lifetime.start_tied: keeps self.proc from outliving this process
         self._think_ok = True
+        self.look_again = 0.0  # when to look for a model again after finding none (see query_backend)
 
     @property
     def label(self) -> str:
         return f"local {self.model}"
+
+    def _not_set_up(self, why: str) -> NotSetUp:
+        self.look_again = time.monotonic() + 300
+        return NotSetUp(why)
 
     def reachable(self) -> bool:
         try:
@@ -59,16 +69,12 @@ class Ollama:
         if self.exe == "auto":
             exe, models = find_ollama(self.model, config.load()["ollama"].get("search_folders") or [])
             if not exe:
-                raise BackendError(
-                    f"Ollama is not running at {self.url} and is not installed where it usually is. Install it "
-                    "from https://ollama.com, or set [ollama] exe in config.toml ('python -m rlib doctor' shows "
-                    "what was found)."
-                )
+                raise self._not_set_up(f"Ollama is not running at {self.url} and was not found on this computer")
             self.exe, self.models_dir = exe, self.models_dir or models
             log.info("using Ollama at %s with models in %s", exe, self.models_dir or "(Ollama's default)")
         elif not self.exe:
-            raise BackendError(f"Ollama is not running at {self.url}. Start it, or set [ollama] exe = \"auto\" "
-                               "in config.toml so the server starts it.")
+            raise self._not_set_up(f"Ollama is not running at {self.url} ([ollama] exe in config.toml is empty, so "
+                                   "this app does not start it)")
         u = urlparse(self.url)
         port = u.port or 11434
         env = dict(os.environ, OLLAMA_HOST=f"{u.hostname}:{port}")
@@ -131,6 +137,9 @@ class Ollama:
                     yield from self.stream(system, user, max_tokens, temperature, model)
                     return
                 raise BackendError(msg)
+            if r.status_code == 404:
+                raise self._not_set_up(f"Ollama does not have the model {body['model']} (to download it: "
+                                       f"python -m rlib pull {body['model']})")
             if r.status_code != 200:
                 raise BackendError(f"Ollama error {r.status_code}: {r.read().decode(errors='ignore')[:300]}")
             for line in r.iter_lines():
@@ -261,12 +270,18 @@ CLAUDE = Claude()
 
 
 def query_backend():
-    return OLLAMA if config.load()["llm"]["query_backend"] == "ollama" else CLAUDE
+    """The model that writes a search query from the code, or None: the search then goes by the words in the code."""
+    choice = config.load()["llm"]["query_backend"]
+    if choice == "auto":  # on a CPU the query would come long after the first results
+        choice = "ollama" if embed.on_gpu() and time.monotonic() > OLLAMA.look_again else "none"
+    return {"ollama": OLLAMA, "anthropic": CLAUDE}.get(choice)
 
 
-def explain_backend() -> tuple[object, str | None]:
-    """Returns (backend, note). note explains a fallback, if any."""
+def explain_backend() -> tuple[object | None, str | None]:
+    """Returns (backend, note). note explains a fallback, if any. The backend is None for "none"."""
     choice = config.load()["llm"]["explain_backend"]
+    if choice == "none":
+        return None, None
     if choice == "ollama":
         return OLLAMA, None
     why = CLAUDE.why_unavailable()

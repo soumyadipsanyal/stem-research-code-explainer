@@ -43,6 +43,13 @@ class Sections(unittest.TestCase):
         self.assertIn("After the algorithm box", last.text)
         self.assertEqual(last.heading_path, "2 Sampling > 2.2 Markov chains")
 
+    def test_a_caption_of_two_lines_at_the_end_of_a_page(self):
+        box = "```\nprocedure walk\n    take a step\n```\n\nAlgorithm 3.1 walk. One walk\non the line."
+        chunks = chunk_pages([Page(5, "## 3.1 Walks\n\n" + box), Page(6, "Most walks come back. " * 20)])
+        self.assertEqual([c.heading_path for c in chunks], ["3.1 Walks > Algorithm 3.1 walk", "3.1 Walks"])
+        self.assertTrue(chunks[0].text.endswith("One walk\non the line."), chunks[0].text)
+        self.assertEqual([(c.page_start, c.page_end) for c in chunks], [(5, 5), (6, 6)])
+
 
 class LongSections(unittest.TestCase):
     def test_split_at_paragraphs_below_the_limit(self):

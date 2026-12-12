@@ -1,16 +1,7 @@
-# Install PyTorch for your hardware first (setup.bat or setup.sh does this), then: pip install -r requirements.txt
+# The small version: any computer, Python 3.11 or newer. setup.bat and setup.sh install this.
 fastapi>=0.110
 uvicorn>=0.29
 httpx>=0.27
 numpy>=1.26
 pymupdf>=1.24
-sentence-transformers>=3.0
-# Parallel chunked downloads from Hugging Face. Without it each model file comes over a single connection,
-# which can be slow for the 4.5 GB of search models.
-hf_xet>=1.1
-# Marker 1.x runs its equation model inside PyTorch. Marker 2.x needs Docker/vLLM or llama.cpp for that,
-# so stay on 1.x.
-marker-pdf>=1.8,<2
-# marker 1.10's markdown renderer imports six but marker does not declare it (missing on a clean venv).
-six
 mcp>=1.9

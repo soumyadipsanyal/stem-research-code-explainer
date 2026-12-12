@@ -67,6 +67,25 @@
     return html;
   }
 
+  // Raised and lowered text as PyMuPDF's reader marks it: x^2, N_hits, e^(−βE). \_ and \^ are the characters themselves.
+  const SCRIPT = /\\([_^#])|([_^])(?:\(((?:[^()\n]|\((?:[^()\n]|\([^()\n]*\))*\))*)\)|([\p{L}\p{N}]+|[∗*†‡+−-]))/gu;
+  const scripts = (s) => s.replace(SCRIPT, (_, literal, mark, group, word) =>
+    literal || (mark === "^" ? `<sup>${scripts(group ?? word)}</sup>` : `<sub>${scripts(group ?? word)}</sub>`));
+
+  // A passage from that reader (rlib/textlayer.py): plain text with a little Markdown. Not for marked: it would take the
+  // * and _ in formulas for emphasis.
+  function renderPlain(src) {
+    return src.split(/(^```\n[\s\S]*?^```$)/m).map((part, i) => {
+      if (i % 2) return `<pre><code>${esc(part.slice(4, -3))}</code></pre>`;
+      // a chapter's and its first section's headings come on two lines without a blank line between them
+      return part.replace(/^#{1,6} .*$/gm, "\n$&\n").split(/\n{2,}/).filter((p) => p.trim()).map((p) => {
+        const heading = /^(#{1,6}) (.*)$/.exec(p.trim());
+        return heading ? `<h${heading[1].length}>${scripts(esc(heading[2]))}</h${heading[1].length}>`
+          : `<p>${scripts(esc(p.trim())).replace(/ {2}\n/g, "<br>")}</p>`;
+      }).join("");
+    }).join("");
+  }
+
   function typeset(tex, display, fenced) {
     const opts = { displayMode: display, throwOnError: fenced, strict: "ignore" };
     try {
@@ -99,14 +118,17 @@
       a.classList.add("hidden");
       a.innerHTML = "";
     }
-    const q = state.query ? `<div class="query">${state.stage === "quick" ? "Quick match" : "Query"}: ${esc(state.query.slice(0, 220))}</div>` : "";
-    $("results").innerHTML = q + state.results.map((r, i) => `
+    const query = state.query.length > 220 ? state.query.slice(0, 220).replace(/\s+\S*$/, "") + " …" : state.query;
+    const q = query ? `<div class="query">${state.stage === "quick" ? "Quick match" : "Query"}: ${esc(query)}</div>` : "";
+    const plain = state.results.some((r) => r.engine === "pymupdf")
+      ? `<div class="query">Formulas are plain text here: click a citation to see the page.</div>` : "";
+    $("results").innerHTML = q + plain + state.results.map((r, i) => `
       <div class="card" id="card${i + 1}">
         <div class="head"><span class="num">[${i + 1}]</span>
           <a class="open" data-id="${r.id}" title="Open the PDF at this page">${esc(r.citation)}</a></div>
         <div class="heading">${esc(r.heading || r.title || "")}</div>
         ${r.labels ? `<div class="labels">${esc(r.labels)}</div>` : ""}
-        <div class="body collapsed">${render(r.text, false)}</div>
+        <div class="body collapsed">${r.engine === "pymupdf" ? renderPlain(r.text) : render(r.text, false)}</div>
         <a class="more">Show more</a>
       </div>`).join("");
     vscode.setState(state);

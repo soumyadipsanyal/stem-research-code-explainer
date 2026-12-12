@@ -166,11 +166,17 @@ def chunk_pages(pages: list[Page], max_chars: int = 3500, min_chars: int = 250) 
             chunks.append(Chunk(path, current_section(), used[0], used[-1], part, _labels(part)))
         buf, pgs = buf[n:], pgs[n:]
 
+    closing = ""  # the algorithm whose caption is being read: it can take several lines
+
     for page in pages:
         for line in page.text.splitlines():
             m = HEADING.match(line)
             if m and _clean_heading(m.group(2)).startswith(("$", "\\")):
                 line, m = m.group(2), None  # Marker sometimes marks a display formula as a heading
+            cap = CAPTION.match(line) if not m else None
+            if closing and (m or cap or not line.strip()):
+                flush(force=True, name=closing)
+                closing = ""
             if m:
                 flush()
                 title = _clean_heading(m.group(2))
@@ -182,7 +188,6 @@ def chunk_pages(pages: list[Page], max_chars: int = 3500, min_chars: int = 250) 
                 stack.append((level, title, sec))
             buf.append(line)
             pgs.append(page.number)
-            cap = CAPTION.match(line) if not m else None
             if cap:
                 # In a book the algorithm box usually sits inside a section: the section's text before it
                 # stays a chunk of that section, and the algorithm chunk is just the box and its caption.
@@ -190,6 +195,9 @@ def chunk_pages(pages: list[Page], max_chars: int = 3500, min_chars: int = 250) 
                 prose = "\n".join(l for l in buf[:start] if not HEADING.match(l)).strip()
                 if start and len(prose) >= min_chars:
                     flush(force=True, upto=start)
-                flush(force=True, name=f"Algorithm {cap.group(1)} {cap.group(2)}")
+                closing = f"Algorithm {cap.group(1)} {cap.group(2)}"
+        if closing:
+            flush(force=True, name=closing)
+            closing = ""
     flush(force=True)
     return chunks

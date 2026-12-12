@@ -1,7 +1,7 @@
 """MCP server so Claude Code (or another MCP client) can search the library.
 
-Uses the running HTTP server if it is up (shares its loaded models); otherwise loads the search models in
-this process. 'python -m rlib claude-code' adds it to Claude Code by running
+Uses the running HTTP server if it is up (shares its loaded models, if it uses any); otherwise searches in this
+process. 'python -m rlib claude-code' adds it to Claude Code by running
 
   claude mcp add research-library -s user -- <app folder>/.venv/<Scripts or bin>/python <app folder>/run_mcp.py
 """
@@ -51,14 +51,20 @@ def _http(method: str, path: str, **kw):
     return None
 
 
+PLAIN = ("Formulas in the passages marked 'plain text' were taken from the PDF as they are: parts may be missing or out "
+         "of order, and □ is a symbol that could not be read. Quote such a formula as it stands and tell the user to "
+         "check it on the cited page.")
+
+
 def _fmt(rows: list[dict]) -> str:
     if not rows:
         return "No passages found: this is not in the library."
-    out = []
+    out = [PLAIN] if any(r.get("engine") == "pymupdf" for r in rows) else []
     for i, r in enumerate(rows, 1):
         lab = f"\nLabels: {r['labels']}" if r.get("labels") else ""
+        plain = " | plain text" if r.get("engine") == "pymupdf" else ""
         out.append(f"[{i}] chunk_id={r['id']} | {r['citation']} | {r.get('heading') or r.get('heading_path') or ''}"
-                   f"{lab}\n{r['text']}")
+                   f"{plain}{lab}\n{r['text']}")
     return "\n\n---\n\n".join(out)
 
 

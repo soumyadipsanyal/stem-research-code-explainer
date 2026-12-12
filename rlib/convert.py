@@ -1,8 +1,9 @@
 """PDF to page-tagged markdown.
 
-Two engines:
+Two engines ([convert] engine):
   marker  - layout model + OCR on the GPU; equations come out as LaTeX ($...$, $$...$$).
-  pymupdf - plain text layer, no OCR; fast fallback and good enough for born-digital papers.
+  pymupdf - the PDF's own text with its headings, listings and indices (see textlayer), no AI model. Any computer,
+            seconds for a book. Equations stay plain text, and a scanned page has only the text its OCR left.
 
 Both return a list of Page(number, text) where number is the 1-based PDF page.
 """
@@ -11,11 +12,10 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass
+from importlib.util import find_spec
 from pathlib import Path
 
-import pymupdf
-
-from . import config
+from . import config, embed, textlayer
 
 
 @dataclass
@@ -55,16 +55,13 @@ def page_offset(pdf: Path, samples: int = 40) -> int | None:
     """PDF page minus printed page, so citations can show the book's own page numbers.
     From the file name for Cambridge chapter files (when the page count matches the range), otherwise from
     the PDF's page labels when they are numeric and agree on at least 80% of sampled pages. None if unsure."""
-    doc = pymupdf.open(pdf)
-    try:
+    with textlayer.document(pdf) as doc:
         n = doc.page_count
         ch = chapter_info(pdf)
         if ch and ch[1] and ch[2] - ch[1] + 1 == n:
             return 1 - ch[1]
         idx = sorted({round(i * (n - 1) / max(min(samples, n) - 1, 1)) for i in range(min(samples, n))})
         diffs = [i + 1 - int(lab) for i in idx if (lab := doc[i].get_label() or "").isdigit()]
-    finally:
-        doc.close()
     if len(diffs) < 3:
         return None
     off, count = Counter(diffs).most_common(1)[0]
@@ -72,9 +69,9 @@ def page_offset(pdf: Path, samples: int = 40) -> int | None:
 
 
 def read_meta(pdf: Path) -> Meta:
-    doc = pymupdf.open(pdf)
-    md = doc.metadata or {}
-    first = "\n".join(doc[i].get_text("text") for i in range(min(2, doc.page_count)))
+    with textlayer.document(pdf) as doc:
+        md, pages = doc.metadata or {}, doc.page_count
+        first = "\n".join(doc[i].get_text("text") for i in range(min(2, pages)))
     arxiv = re.search(r"arXiv:\s*(\d{4}\.\d{4,5})(v\d+)?", first)
     doi = re.search(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)", first)
     year = ""
@@ -85,9 +82,7 @@ def read_meta(pdf: Path) -> Meta:
     if not title or title.lower() in {"untitled", "microsoft word"} or title.endswith(".dvi"):
         ch = chapter_info(pdf)
         title = ch[0] if ch else pdf.stem.replace("_", " ")
-    pages = doc.page_count
     kind = "paper" if pages <= 80 and (arxiv or doi or pages <= 50) else "book"
-    doc.close()
     return Meta(
         title=title,
         authors=(md.get("author") or "").strip(),
@@ -99,15 +94,27 @@ def read_meta(pdf: Path) -> Meta:
     )
 
 
-def convert(pdf: Path, engine: str | None = None, max_pages: int | None = None) -> list[Page]:
-    cfg = config.load()["convert"]
-    engine = engine or cfg["engine"]
-    max_pages = cfg["max_pages"] if max_pages is None else max_pages
-    if engine == "marker":
+def engine(wanted: str | None = None) -> str:
+    """"marker" or "pymupdf". "auto" takes Marker if it is installed and has a graphics card to run on."""
+    wanted = wanted or config.load()["convert"]["engine"]
+    if wanted == "auto":
+        return "marker" if marker_installed() and embed.on_gpu() else "pymupdf"
+    if wanted not in ("marker", "pymupdf"):
+        raise config.ConfigError(f'unknown PDF converter "{wanted}": it must be "auto", "marker" or "pymupdf".')
+    if wanted == "marker" and not marker_installed():
+        raise config.ConfigError('The converter "marker" needs the full version: run setup with "full" (see README.md).')
+    return wanted
+
+
+def marker_installed() -> bool:
+    return find_spec("marker") is not None
+
+
+def convert(pdf: Path, engine_name: str | None = None, max_pages: int | None = None) -> list[Page]:
+    max_pages = config.load()["convert"]["max_pages"] if max_pages is None else max_pages
+    if engine(engine_name) == "marker":
         return _convert_marker(pdf, max_pages)
-    if engine == "pymupdf":
-        return _convert_pymupdf(pdf, max_pages)
-    raise ValueError(f"unknown convert engine: {engine}")
+    return [Page(n, text) for n, text in textlayer.read(pdf, max_pages)]
 
 
 # ---------------------------------------------------------------- marker
@@ -162,44 +169,4 @@ def split_paginated(text: str) -> list[Page]:
         if i == 0 and lead:
             body = lead + "\n\n" + body
         pages.append(Page(int(m.group(1)) + 1, body))
-    return pages
-
-
-# ---------------------------------------------------------------- pymupdf
-
-def _convert_pymupdf(pdf: Path, max_pages: int) -> list[Page]:
-    doc = pymupdf.open(pdf)
-    n = doc.page_count if not max_pages else min(max_pages, doc.page_count)
-    sizes: Counter = Counter()
-    raw = []
-    for i in range(n):
-        d = doc[i].get_text("dict")
-        lines = []
-        for block in d["blocks"]:
-            for line in block.get("lines", []):
-                spans = [s for s in line["spans"] if s["text"].strip()]
-                if not spans:
-                    continue
-                txt = "".join(s["text"] for s in spans).strip()
-                size = max(s["size"] for s in spans)
-                bold = all("Bold" in s["font"] or (s["flags"] & 16) for s in spans)
-                lines.append((txt, size, bold))
-                sizes[round(size, 1)] += len(txt)
-        raw.append(lines)
-    doc.close()
-    body = sizes.most_common(1)[0][0] if sizes else 10.0
-    numbered = re.compile(r"^(\d+(\.\d+)*)\.?\s+[A-Z]")
-    pages = []
-    for i, lines in enumerate(raw):
-        out = []
-        for txt, size, bold in lines:
-            short = len(txt) < 120
-            if short and size >= body * 1.35:
-                out.append("# " + txt)
-            elif short and (size >= body * 1.12 or (bold and numbered.match(txt))):
-                depth = numbered.match(txt).group(1).count(".") + 2 if numbered.match(txt) else 2
-                out.append("#" * min(depth, 6) + " " + txt)
-            else:
-                out.append(txt)
-        pages.append(Page(i + 1, "\n".join(out)))
     return pages

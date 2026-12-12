@@ -1,15 +1,20 @@
-"""Local embedding model and reranker (sentence-transformers; on the GPU when there is one)."""
+"""Local embedding model and reranker (sentence-transformers). Optional: the small install leaves them out, and
+without a graphics card they are too slow to be worth it (see search.method)."""
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import threading
 from functools import lru_cache
+from importlib.util import find_spec
+from pathlib import Path
 
 import numpy as np
 
 from . import config
 
+log = logging.getLogger("rlib.embed")
 _lock = threading.Lock()
 _embedder = None
 _reranker = None
@@ -29,8 +34,17 @@ class _HashEmbedder:
         return out / np.maximum(norms, 1e-9)
 
 
+def installed() -> bool:
+    """Whether the full version's libraries are there. The small install has neither PyTorch nor the models."""
+    return find_spec("torch") is not None and find_spec("sentence_transformers") is not None
+
+
+def on_gpu() -> bool:
+    return installed() and device() != "cpu"
+
+
 @lru_cache(maxsize=1)
-def _device() -> str:
+def device() -> str:
     """[embed] device; "auto" picks an NVIDIA GPU, then an Apple GPU, then the CPU."""
     wanted = config.load()["embed"].get("device", "auto")
     if wanted != "auto":
@@ -60,6 +74,20 @@ def _release_cache(device: str) -> None:
         torch.cuda.empty_cache()
 
 
+def _load(cls, name: str, first_file: str, **kw):
+    """The model from the folder it was downloaded to before, else by name from Hugging Face. Loading by name asks
+    huggingface.co about a model that is already here too, and without internet that takes minutes and then fails."""
+    from huggingface_hub import snapshot_download
+
+    try:
+        folder = Path(snapshot_download(name, local_files_only=True))  # only looks, and may find half a download
+        if (folder / first_file).exists():
+            return cls(str(folder), **kw)
+    except Exception as e:
+        log.info("%s is not (completely) on this computer: %s", name, type(e).__name__)
+    return cls(name, **kw)
+
+
 def embedder():
     global _embedder
     with _lock:
@@ -70,13 +98,14 @@ def embedder():
             else:
                 from sentence_transformers import SentenceTransformer
 
-                device = _device()
-                m = SentenceTransformer(cfg["model"], device=device, model_kwargs=_fp16_kwargs(device))
-                if device == "cuda":
+                dev = device()
+                m = _load(SentenceTransformer, cfg["model"], "modules.json", device=dev,
+                          model_kwargs=_fp16_kwargs(dev))
+                if dev == "cuda":
                     m = m.half()
                 m.max_seq_length = 1024
                 _embedder = m
-                _release_cache(device)
+                _release_cache(dev)
         return _embedder
 
 
@@ -89,12 +118,13 @@ def reranker():
         if _reranker is None:
             from sentence_transformers import CrossEncoder
 
-            device = _device()
-            r = CrossEncoder(cfg["reranker"], device=device, max_length=512, model_kwargs=_fp16_kwargs(device))
-            if device == "cuda":
+            dev = device()
+            r = _load(CrossEncoder, cfg["reranker"], "config.json", device=dev, max_length=512,
+                      model_kwargs=_fp16_kwargs(dev))
+            if dev == "cuda":
                 r.model.half()
             _reranker = r
-            _release_cache(device)
+            _release_cache(dev)
         return _reranker
 
 

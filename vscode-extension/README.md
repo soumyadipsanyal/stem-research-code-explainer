@@ -33,11 +33,11 @@ or with the viewer you set in `[viewer]` in config.toml.
 You need Node.js. In this folder:
 
     npm install
-    npx @vscode/vsce package --allow-missing-repository -o ../dist/
-    code --install-extension ../dist/research-library-0.1.0.vsix
+    npx @vscode/vsce package --allow-missing-repository
+    code --install-extension research-library-0.2.0.vsix
 
-Or, in VS Code: Extensions, the ... menu, Install from VSIX, and choose the file in `dist/`. Once the .vsix
-is in `dist/`, the app's setup script installs it too.
+Or, in VS Code: Extensions, the ... menu, Install from VSIX, and choose the .vsix file in this folder. When you
+run the app's setup again, it installs that file too.
 
 ## Licence
 

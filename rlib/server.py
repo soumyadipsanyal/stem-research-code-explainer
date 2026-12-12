@@ -23,7 +23,7 @@ from pydantic import BaseModel
 from . import config, embed, engine, ingest, llm, search, store
 
 log = logging.getLogger("rlib")
-STATE = {"embed_ready": False, "llm_ready": False, "llm_error": None}
+STATE = {"search": None, "search_ready": False, "llm_ready": False, "llm_error": None}
 _server: uvicorn.Server | None = None
 
 
@@ -40,17 +40,26 @@ def _setup_logging() -> None:
 
 
 def _warm() -> None:
+    """Load the models this computer uses, if any, so that the first search does not wait for them."""
     try:
-        embed.warm()
-        STATE["embed_ready"] = True
-        log.info("embedding model and reranker loaded")
+        STATE["search"] = search.method()
+        if STATE["search"] == "models":
+            embed.warm()
+            log.info("embedding model and reranker loaded")
+            added = ingest.add_missing_vectors()
+            if added:
+                log.info("%d passages added without the search models now have vectors", added)
+        STATE["search_ready"] = True
     except Exception as e:
-        log.exception("could not load embedding models: %s", e)
-    if config.load()["llm"]["query_backend"] == "ollama":
+        log.exception("search is not ready: %s", e)
+    if llm.query_backend() is llm.OLLAMA:
         try:
             llm.OLLAMA.warm()
             STATE["llm_ready"] = True
             log.info("local model %s loaded", llm.OLLAMA.model)
+        except llm.NotSetUp as e:
+            STATE["llm_error"] = str(e)
+            log.info("searching without a language model: %s", e)
         except Exception as e:
             STATE["llm_error"] = str(e)
             log.error("local model not ready: %s", e)
@@ -105,13 +114,14 @@ def health():
     backend, note = llm.explain_backend()
     return {
         "ok": True,
-        "embed_ready": STATE["embed_ready"],
+        "search": STATE["search"],  # "keywords" or "models"
+        "search_ready": STATE["search_ready"],
         "llm_ready": STATE["llm_ready"],
         "llm_error": STATE["llm_error"],
         "sources": len(srcs),
         "chunks": sum(s["chunks"] for s in srcs),
         "ingest": ingest.STATUS,
-        "explain_backend": backend.label,
+        "explain_backend": backend.label if backend else None,
         "explain_note": note,
         "month_usd": round(llm.month_spend(), 4),
     }

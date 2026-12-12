@@ -1,4 +1,4 @@
-"""SQLite store: sources, section chunks, an FTS5 index (BM25) and embedding vectors."""
+"""SQLite store: sources, section chunks, an FTS5 index (BM25) and, with the search models, embedding vectors."""
 from __future__ import annotations
 
 import sqlite3
@@ -92,18 +92,23 @@ def short_name(title: str, authors: str) -> str:
 
 
 def _insert_chunks(con, sid: int, chunks, vectors) -> None:
-    for i, (c, v) in enumerate(zip(chunks, vectors)):
+    for i, c in enumerate(chunks):
         cid = con.execute(
             "INSERT INTO chunks(source_id, ord, heading_path, section, page_start, page_end, labels, text) "
             "VALUES (?,?,?,?,?,?,?,?)",
             (sid, i, c.heading_path, c.section, c.page_start, c.page_end, "; ".join(c.labels), c.text),
         ).lastrowid
-        con.execute("INSERT INTO vectors(chunk_id, vec) VALUES (?, ?)",
-                    (cid, np.asarray(v, dtype=np.float16).tobytes()))
+        if vectors is not None:
+            _add_vector(con, cid, vectors[i])
 
 
-def add_source(path: Path, file_hash: str, meta, engine: str, chunks, vectors: np.ndarray) -> int:
-    """Insert a source with its chunks and vectors in one transaction."""
+def _add_vector(con, chunk_id: int, vec) -> None:
+    con.execute("INSERT OR REPLACE INTO vectors(chunk_id, vec) VALUES (?, ?)",
+                (chunk_id, np.asarray(vec, dtype=np.float16).tobytes()))
+
+
+def add_source(path: Path, file_hash: str, meta, engine: str, chunks, vectors: np.ndarray | None) -> int:
+    """Insert a source with its chunks, and their vectors if there are any, in one transaction."""
     with _lock, connect() as con:
         cur = con.execute(
             "INSERT INTO sources(path, file_hash, title, authors, year, arxiv, doi, kind, short, "
@@ -117,10 +122,27 @@ def add_source(path: Path, file_hash: str, meta, engine: str, chunks, vectors: n
         return sid
 
 
-def replace_chunks(sid: int, chunks, vectors: np.ndarray) -> None:
+def replace_chunks(sid: int, chunks, vectors: np.ndarray | None, engine: str) -> None:
     with _lock, connect() as con:
         con.execute("DELETE FROM chunks WHERE source_id=?", (sid,))
+        con.execute("UPDATE sources SET engine=? WHERE id=?", (engine, sid))
         _insert_chunks(con, sid, chunks, vectors)
+        _bump(con)
+
+
+def without_vectors() -> list[dict]:
+    """Chunks that have no vector: they were added without the search models."""
+    with connect() as con:
+        rows = con.execute("SELECT id, heading_path, text FROM chunks WHERE id NOT IN (SELECT chunk_id FROM vectors) "
+                           "ORDER BY id").fetchall()
+        return [dict(r) for r in rows]
+
+
+def add_vectors(ids: list[int], vectors: np.ndarray) -> None:
+    with _lock, connect() as con:
+        for cid, v in zip(ids, vectors):
+            if con.execute("SELECT 1 FROM chunks WHERE id=?", (cid,)).fetchone():  # not removed meanwhile
+                _add_vector(con, cid, v)
         _bump(con)
 
 
@@ -171,7 +193,7 @@ def fts(query: str, limit: int) -> list[tuple[int, float]]:
     with connect() as con:
         try:
             rows = con.execute(
-                "SELECT rowid, bm25(chunks_fts, 1.0, 2.0, 3.0) AS s FROM chunks_fts "
+                "SELECT rowid, bm25(chunks_fts, 1.0, 4.0, 2.0) AS s FROM chunks_fts "  # text, headings, labels
                 "WHERE chunks_fts MATCH ? ORDER BY s LIMIT ?",
                 (query, limit),
             ).fetchall()
@@ -186,7 +208,7 @@ def get_chunks(ids: list[int]) -> dict[int, dict]:
     marks = ",".join("?" * len(ids))
     with connect() as con:
         rows = con.execute(
-            f"SELECT c.*, s.short, s.title, s.path, s.page_offset, s.kind, s.year, s.arxiv, s.doi "
+            f"SELECT c.*, s.short, s.title, s.path, s.page_offset, s.kind, s.year, s.arxiv, s.doi, s.engine "
             f"FROM chunks c JOIN sources s ON s.id = c.source_id WHERE c.id IN ({marks})",
             ids,
         ).fetchall()

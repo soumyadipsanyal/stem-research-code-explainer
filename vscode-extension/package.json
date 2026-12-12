@@ -3,7 +3,7 @@
   "displayName": "Research Library",
   "description": "Shortcuts that pull up the theory behind your code from your own books and papers.",
   "publisher": "research-library",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "GPL-3.0-or-later",
   "private": true,
   "engines": { "vscode": "^1.85.0" },
@@ -53,7 +53,7 @@
         "researchLibrary.searchOnSave": {
           "type": "boolean",
           "default": true,
-          "description": "When the panel is open, refresh passages (no model) each time you save a code file."
+          "description": "When the panel is open, refresh the passages (without the language model) each time you save a code file."
         },
         "researchLibrary.contextLines": {
           "type": "number",

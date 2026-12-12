@@ -35,35 +35,51 @@ watch_seconds = 10
 pdf_command = "auto"
 
 [convert]
-engine = "marker"            # "marker" (equations come out as LaTeX; best on a GPU) or "pymupdf" (text layer, fast)
+# What reads your PDFs:
+#   "marker"   equations come out as LaTeX, and scanned pages are read too. Full version; needs a graphics card.
+#   "pymupdf"  the PDF's own text, with its headings, listings and subscripts. Equations stay plain text. Any computer,
+#              seconds for a book.
+#   "auto"     Marker if it is installed and has a graphics card to run on, otherwise PyMuPDF
+engine = "auto"
 max_pages = 0                # 0 = whole PDF; set e.g. 5 to try a converter quickly
-# OCR every page instead of trusting the PDF's text layer where Marker judges it fine. Marker otherwise
-# mixes both page by page, and text layers often flatten inline maths (P_mu becomes "P<sup>µ</sup>") or
-# encode symbols wrongly (some publishers' PDFs give "=" as "¼"). Slower: several seconds per page.
+# For Marker: OCR every page instead of trusting the PDF's text layer where Marker judges it fine. Marker
+# otherwise mixes both page by page, and text layers often flatten inline maths (P_mu becomes "P<sup>µ</sup>")
+# or encode symbols wrongly (some publishers' PDFs give "=" as "¼"). Slower: several seconds per page.
 # Set false for clean born-digital PDFs.
 force_ocr = true
 
-[embed]
-model = "BAAI/bge-m3"                  # downloaded from Hugging Face on first use (about 2.3 GB)
-reranker = "BAAI/bge-reranker-v2-m3"   # about 2.3 GB; "" skips reranking (faster, a little less accurate)
-device = "auto"              # "auto" (NVIDIA GPU, else Apple GPU, else CPU), "cuda", "mps" or "cpu"
-batch_size = 16
-
 [search]
+# How passages are found:
+#   "keywords" the words in your code or question, in the file name and in the names of functions. Any computer,
+#              a few milliseconds.
+#   "models"   keywords and meaning (the [embed] models below). Full version; needs a graphics card.
+#   "auto"     the models if they are installed and have a graphics card to run on, otherwise keywords
+method = "auto"
 top_k = 5                    # passages shown in the panel
-candidates = 40              # passages sent to the reranker
+candidates = 40              # with the models: passages sent to the reranker
 # Long sections are split at paragraph breaks into parts of at most this many characters. The reranker
 # reads only about the first 1,500 characters of a passage, so longer parts are judged on their start.
 # Run 'python -m rlib reindex' after changing this.
 max_chunk_chars = 1500
 
+[embed]                      # the search models of the full version
+model = "BAAI/bge-m3"                  # downloaded from Hugging Face on first use (about 2.3 GB)
+reranker = "BAAI/bge-reranker-v2-m3"   # about 2.3 GB; "" skips reranking (faster, a little less accurate)
+device = "auto"              # "auto" (NVIDIA GPU, else Apple GPU, else CPU), "cuda", "mps" or "cpu"
+batch_size = 16
+
 [llm]
-# query_backend writes a search query from your code. Keep it local: it has to be fast.
-query_backend = "ollama"
-# explain_backend writes the Explain and Ask answers:
-#   "ollama"    always the local model (nothing leaves your computer)
+# Language models are optional. query_backend turns your code into a search query, after the first results:
+#   "auto"      the local model if the app has a graphics card to run on and Ollama has the model, otherwise "none"
+#   "ollama"    always the local model
+#   "anthropic" Claude
+#   "none"      no model: the search goes by the words in your code
+query_backend = "auto"
+# explain_backend writes the Explain and Ask answers. Without a model you get the passages alone.
+#   "ollama"    the local model, if there is one (nothing leaves your computer)
 #   "auto"      Claude if ANTHROPIC_API_KEY is set, otherwise the local model
 #   "anthropic" Claude; falls back to the local model without a key or once the monthly cap is reached
+#   "none"      no model
 explain_backend = "ollama"
 
 [ollama]

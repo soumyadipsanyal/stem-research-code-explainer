@@ -1,5 +1,6 @@
-"""Shared set-up for the tests: settings and a library in a temporary folder, with stand-ins that need no
-GPU, no model downloads and no Ollama (the "hash" embedder, no reranker, the PyMuPDF converter).
+"""Shared set-up for the tests: settings and a library in a temporary folder that need no GPU, no models and no
+Ollama, whichever version is installed: PyMuPDF reads the PDFs and the search goes by keywords. Where a test
+turns the search models on, the "hash" embedder stands in for them.
 
 Every test file imports this before anything from rlib, because it points RLIB_CONFIG at the test settings.
 Run the tests from the app's folder:  python -m unittest discover -s tests -v
@@ -25,6 +26,7 @@ field = "numerical analysis"
 language = "British English"
 
 [server]
+port = 9                      # nothing listens there
 watch_inbox = false
 
 [convert]
@@ -36,7 +38,7 @@ reranker = ""
 device = "cpu"
 
 [ollama]
-url = "http://127.0.0.1:9"    # nothing listens there
+url = "http://127.0.0.1:9"    # nor there
 exe = ""                      # and nothing is started
 """, encoding="utf-8")
 os.environ["RLIB_CONFIG"] = str(CONFIG)

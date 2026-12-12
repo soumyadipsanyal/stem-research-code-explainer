@@ -1,11 +1,23 @@
 import support  # noqa: F401  (first: it sets up the test settings)
 
+import contextlib
+import io
 import os
 import shutil
 import tomllib
 import unittest
+from unittest import mock
 
 from rlib import config, prompts, wizard
+
+
+def init(name: str, full: bool = False, **kw):
+    """(the settings file that setup writes, what it prints)"""
+    dest, out = support.TMP / name / "config.toml", io.StringIO()
+    with contextlib.redirect_stdout(out), mock.patch.object(wizard.embed, "installed", return_value=full), \
+            mock.patch.object(wizard, "nvidia_gpu", return_value=("a graphics card", 8.0)):
+        wizard.run(path=dest, interactive=False, **kw)
+    return dest, out.getvalue()
 
 
 class Settings(unittest.TestCase):
@@ -60,8 +72,7 @@ class Prompts(unittest.TestCase):
 
 class Init(unittest.TestCase):
     def test_writes_the_answers_and_keeps_everything_else(self):
-        dest = support.TMP / "init" / "config.toml"
-        wizard.run(path=dest, interactive=False, field="fluid dynamics", language="German", model="qwen3.5:4b")
+        dest, _ = init("init", field="fluid dynamics", language="German", model="qwen3.5:4b")
         text = dest.read_text(encoding="utf-8")
         self.assertIn("# Research Library settings.", text)  # the explanations stay
         got = tomllib.loads(text)
@@ -76,8 +87,16 @@ class Init(unittest.TestCase):
         dest = support.TMP / "init-existing" / "config.toml"
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text("[profile]\nfield = \"mine\"\n", encoding="utf-8")
-        wizard.run(path=dest, interactive=False)
+        self.assertIn("already exists", init("init-existing")[1])
         self.assertEqual(dest.read_text(encoding="utf-8"), "[profile]\nfield = \"mine\"\n")
+
+    def test_the_same_settings_for_both_versions(self):
+        (small, said), (full, said_full) = init("small"), init("full", full=True)
+        self.assertEqual(small.read_text(encoding="utf-8"), full.read_text(encoding="utf-8"))
+        self.assertIn("This is the small version", said)
+        self.assertNotIn("graphics card", said)  # it needs none
+        self.assertIn("a graphics card with 8 GB", said_full)
+        self.assertIn("choose a smaller model", said_full)
 
     def test_set_value_keeps_comments(self):
         text = '[a]\nkey = "old"   # a note\n\n[b]\nkey = "other"\n'

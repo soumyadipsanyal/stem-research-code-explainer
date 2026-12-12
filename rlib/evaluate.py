@@ -1,7 +1,7 @@
 """Measure retrieval and answer quality on your own test sets.
 
   python -m rlib.evaluate retrieval                   recall@1 / recall@5 and latency
-  python -m rlib.evaluate retrieval --modes auto      only search straight from the code (no model needed)
+  python -m rlib.evaluate retrieval --modes auto      only search straight from the code (no language model)
   python -m rlib.evaluate explain                     answers from the configured backend
   python -m rlib.evaluate explain --compare qwen3.5:9b claude
                                                       same questions, side by side
@@ -28,7 +28,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import config, embed, engine, llm, store
+from . import config, embed, engine, llm, search, store
 
 TESTS = config.ROOT / "tests"
 REPORTS = TESTS / "reports"
@@ -36,9 +36,10 @@ MODES = ("auto", "theory")
 
 
 def _warm(with_llm: bool = True) -> None:
-    """Load the models before timing, so the first test does not pay the one-off load (about 20 s)."""
-    embed.warm()
-    if with_llm and config.load()["llm"]["query_backend"] == "ollama":
+    """Load the models, if any are used, before timing: the first test should not pay the one-off load (about 20 s)."""
+    if search.method() == "models":
+        embed.warm()
+    if with_llm and llm.query_backend() is llm.OLLAMA:
         try:
             llm.OLLAMA.warm()
         except llm.BackendError as e:
@@ -105,8 +106,15 @@ def retrieval(args) -> dict:
     if bad:
         raise SystemExit(f"unknown mode(s) {', '.join(bad)}: use auto, theory or both")
     _warm(with_llm="theory" in modes)
-    report = [f"# Retrieval report {datetime.now():%Y-%m-%d %H:%M}\n"]
+    if "theory" in modes and llm.query_backend() is None:
+        modes = ["auto"]
+        print("No language model writes queries here, so the shortcuts search straight from the code, as below.")
+    report = [f"# Retrieval report {datetime.now():%Y-%m-%d %H:%M}\n",
+              f"Search: {search.method()}. PDFs read with: {', '.join(sorted({s['engine'] for s in store.sources()}))}.\n"]
     scores = {}
+    labels = {"auto": "direct from code (auto)"}
+    if "theory" in modes:
+        labels["theory"] = f"query written by {llm.query_backend().label} (theory)"
     for mode in modes:
         r1 = r5 = 0
         lat = []
@@ -115,16 +123,12 @@ def retrieval(args) -> dict:
         for t in tests:
             code, fname = _code(t)
             t0 = time.perf_counter()
-            final = quick = None
+            final = None
             for ev in engine.run(mode, code, fname, _lang(fname)):
-                if ev["type"] == "results":
-                    if ev["stage"] == "final":
-                        final = ev
-                    else:
-                        quick = ev
-            if final is None and quick is not None:  # no query model: theory mode shows the quick results
-                final = quick
-                fallbacks += 1
+                if ev["type"] == "results" and ev["stage"] == "final":
+                    final = ev
+                elif ev["type"] == "note":  # the query model did not answer: these are the results from the code
+                    fallbacks += 1
             lat.append((time.perf_counter() - t0) * 1000)
             got = final["results"] if final else []
             hits = [_matches(r, t["expect"]) for r in got[:5]]
@@ -134,9 +138,7 @@ def retrieval(args) -> dict:
                 misses.append((t["name"], final["query"] if final else "", [r["citation"] for r in got[:3]]))
         n = len(tests)
         scores[mode] = {"recall1": r1, "recall5": r5, "n": n}
-        label = ("direct from code (auto)" if mode == "auto"
-                 else f"query written by {llm.query_backend().label} (theory)")
-        line = (f"## {label}\nrecall@1 {r1}/{n} ({100 * r1 / n:.0f}%), recall@5 {r5}/{n} ({100 * r5 / n:.0f}%), "
+        line = (f"## {labels[mode]}\nrecall@1 {r1}/{n} ({100 * r1 / n:.0f}%), recall@5 {r5}/{n} ({100 * r5 / n:.0f}%), "
                 f"median {statistics.median(lat):.0f} ms, worst {max(lat):.0f} ms\n")
         if fallbacks:
             line += (f"The query model did not answer for {fallbacks} of {n} tests: their results come from the "
@@ -180,8 +182,8 @@ def _answer(t: dict, backend) -> dict:
                 text += ev["text"]
             elif ev["type"] == "done":
                 timings = ev.get("timings", {})
-            elif ev["type"] == "error":
-                text += f"\n[error] {ev['text']}"
+            elif ev["type"] in ("error", "note"):
+                text += f"\n[{ev['type']}] {ev['text']}"
     finally:
         llm.explain_backend = llm_explain
     return {"text": text, "results": results, "timings": timings,
@@ -195,6 +197,8 @@ def explain(args) -> None:
     for v in getattr(args, "compare", None) or [None]:
         if v is None:
             b, _ = llm.explain_backend()
+            if b is None:
+                raise SystemExit('[llm] explain_backend is "none": there is nothing to measure')
             variants.append((b.label, b, None))
         elif v == "claude":
             variants.append((llm.CLAUDE.model, llm.CLAUDE, None))

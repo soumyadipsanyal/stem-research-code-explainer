@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import config
+from . import config, embed
 from .ollama_paths import find_ollama, has_model
 
 DEFAULT_FIELD = "mathematics or physics"
@@ -89,8 +89,10 @@ def ollama_report(url: str, model: str, search_folders=()) -> list[str]:
 
 def run(path: Path | None = None, interactive: bool = True, force: bool = False,
         field: str | None = None, language: str | None = None, model: str | None = None) -> Path:
-    """Write config.toml (or `path`) from config.example.toml with the answers. Returns the path."""
+    """Write config.toml (or `path`) from config.example.toml with the answers. Returns the path.
+    Nothing in it depends on the version installed: its "auto" settings use whatever is there."""
     path = Path(path) if path else config.config_file()
+    full = embed.installed()
     if path.exists() and not force:
         print(f"{path} already exists. Edit it, or run 'python -m rlib init --force' to start again.")
         return path
@@ -99,16 +101,15 @@ def run(path: Path | None = None, interactive: bool = True, force: bool = False,
     field = field or _ask("What is your research about, in a few words? (used in the prompts)",
                           DEFAULT_FIELD, interactive)
     language = language or _ask("Language and spelling of the answers", DEFAULT_LANGUAGE, interactive)
-    gpu = nvidia_gpu()
-    if gpu:
-        print(f"GPU: {gpu[0]} with {gpu[1]:.0f} GB of memory.")
-        if gpu[1] < 12:
-            print(f"With {DEFAULT_MODEL} the app needs about {APP_GPU_GB} GB of GPU memory. With less, choose a "
-                  "smaller model from https://ollama.com/library.")
-    else:
-        print("No NVIDIA GPU found. Everything also runs on the CPU (or an Apple GPU), but converting PDFs and "
-              "writing answers are much slower.")
-    model = model or _ask("Ollama model that writes search queries and answers", DEFAULT_MODEL, interactive)
+    if full:
+        gpu = nvidia_gpu()
+        if gpu:
+            print(f"GPU: {gpu[0]} with {gpu[1]:.0f} GB of memory.")
+            if gpu[1] < 12:
+                print(f"With {DEFAULT_MODEL} the app needs about {APP_GPU_GB} GB of GPU memory. With less, choose a "
+                      "smaller model from https://ollama.com/library.")
+        model = model or _ask("Ollama model that writes search queries and answers", DEFAULT_MODEL, interactive)
+    model = model or DEFAULT_MODEL
 
     text = config.DEFAULTS.read_text(encoding="utf-8")
     for section, key, value in (("profile", "field", field), ("profile", "language", language),
@@ -121,13 +122,17 @@ def run(path: Path | None = None, interactive: bool = True, force: bool = False,
         config.load.cache_clear()
         cfg = config.load()  # also makes the library folders
         print(f"Your library: {config.paths()['library']}")
-        for line in ollama_report(cfg["ollama"]["url"], model, cfg["ollama"].get("search_folders") or []):
-            print(line)
+        if full:
+            for line in ollama_report(cfg["ollama"]["url"], model, cfg["ollama"].get("search_folders") or []):
+                print(line)
     py = python_command()
     print(f"""
 Next:
   {py} -m rlib demo          a small sample PDF to try things on (or put your own PDFs in library/inbox)
   {py} -m rlib ingest        convert and index what is in the inbox
-  Then install the VS Code extension (README.md, "Getting started", step 4) and press Ctrl+Alt+T in a code file.
+  Then install the VS Code extension (README.md, "Getting started", step 3) and press Ctrl+Alt+T in a code file.
   {py} -m rlib claude-code   make the library available to Claude Code""")
+    if not full:
+        print("This is the small version: it finds the passages for your code. Written explanations (Ctrl+Alt+E) need a\n"
+              'language model as well: see "Written explanations" in README.md.')
     return path

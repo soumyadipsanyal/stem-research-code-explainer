@@ -81,7 +81,7 @@ async function ensureServer() {
     if (!root) throw new Error("Set researchLibrary.projectFolder to the folder you installed the Research Library in.");
     startServer(root);
   }
-  post({ type: "status", text: "Starting the library server and loading models..." });
+  post({ type: "status", text: "Starting the library server..." });
   for (let i = 0; i < 120; i++) {
     await new Promise((r) => setTimeout(r, 500));
     h = await healthy();

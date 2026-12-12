@@ -1,6 +1,7 @@
-"""Ingestion: PDF -> converted markdown (cached) -> section chunks -> vectors -> index."""
+"""Ingestion: PDF -> converted markdown (cached) -> section chunks -> vectors (with the search models) -> index."""
 from __future__ import annotations
 
+import gc
 import hashlib
 import logging
 import shutil
@@ -9,12 +10,19 @@ import time
 import traceback
 from pathlib import Path
 
-from . import chunk, config, convert, embed, sources, store
+from . import chunk, config, convert, embed, search, sources, store, textlayer
 
 log = logging.getLogger("rlib.ingest")
 STATUS = {"current": None, "done": [], "errors": []}
 _ingest_lock = threading.Lock()
 SEP = "\n\n{{{n}}}------------------------------------------------\n\n"
+
+
+class InUse(RuntimeError):
+    """Another program has the PDF open, or is still copying it. It can be added once that is over."""
+
+    def __init__(self, pdf: Path):
+        super().__init__(f"{pdf.name} waits in {pdf.parent.name}: another program has it open")
 
 
 def file_hash(p: Path) -> str:
@@ -26,20 +34,44 @@ def file_hash(p: Path) -> str:
 
 
 def _cache_path(h: str, engine: str) -> Path:
-    return config.paths()["converted"] / f"{h[:16]}.{engine}.md"
+    version = f"-{textlayer.VERSION}" if engine == "pymupdf" else ""
+    return config.paths()["converted"] / f"{h[:16]}.{engine}{version}.md"
 
 
 def _pages(pdf: Path, h: str, engine: str) -> list[convert.Page]:
     cache = _cache_path(h, engine)
     if cache.exists():
         return convert.split_paginated(cache.read_text(encoding="utf-8"))
-    pages = convert.convert(pdf, engine=engine)
+    pages = convert.convert(pdf, engine)
     cache.write_text("".join(SEP.format(n=p.number - 1) + p.text for p in pages), encoding="utf-8")
     return pages
 
 
-def _embed_chunks(chunks: list[chunk.Chunk]):
-    return embed.encode([(c.heading_path + "\n" + c.text)[:4000] for c in chunks])
+def _vectors(texts: list[tuple[str, str]]):
+    """One vector for each (heading path, text), or None if the search does without them."""
+    if search.method() != "models":
+        return None
+    return embed.encode([f"{heading}\n{text}"[:4000] for heading, text in texts])
+
+
+def _passages(pdf: Path, h: str, engine: str) -> tuple[int, list[chunk.Chunk], object]:
+    """How many pages the PDF has, its passages and their vectors."""
+    pages = _pages(pdf, h, engine)
+    chunks = chunk.chunk_pages(pages, max_chars=config.load()["search"]["max_chunk_chars"])
+    if not chunks:
+        raise RuntimeError("no text in this PDF: its pages are pictures. " + (
+            "Make the text searchable first, for example with OCRmyPDF (ocrmypdf in.pdf out.pdf), or use the "
+            "full version, which reads the pictures." if engine == "pymupdf" else "Marker found none either."))
+    return len(pages), chunks, _vectors([(c.heading_path, c.text) for c in chunks])
+
+
+def add_missing_vectors() -> int:
+    """Vectors for the passages added without the search models, so that a small library becomes a full one."""
+    rows = store.without_vectors() if search.method() == "models" else []
+    for i in range(0, len(rows), 512):  # saved as it goes, so an interruption loses little
+        part = rows[i:i + 512]
+        store.add_vectors([r["id"] for r in part], _vectors([(r["heading_path"], r["text"]) for r in part]))
+    return len(rows)
 
 
 def library_kind(pdf: Path) -> str | None:
@@ -62,21 +94,67 @@ def _unique_dest(folder: Path, name: str) -> Path:
     return dest
 
 
+def _move(src: Path, dest: Path) -> None:
+    """Move a file, or leave everything as it was. (shutil.move copies a file that it cannot rename. If another program
+    has the file open, the original then stays, and every further try makes another copy.)"""
+    try:
+        src.rename(dest)
+    except OSError:  # dest is on another drive, or the file is open
+        try:
+            shutil.copy2(src, dest)
+            src.unlink()
+        except OSError:
+            dest.unlink(missing_ok=True)
+            raise
+
+
+def _in_use(pdf: Path) -> bool:
+    """Whether a program has the file open in a way that keeps it from being moved. (Only Windows does that.)"""
+    try:
+        pdf.rename(pdf)
+        return False
+    except OSError:
+        return True
+
+
+def _park(pdf: Path, why: str) -> None:
+    """Move a PDF that was not added to library/failed, with a note beside it that says why."""
+    dest = _unique_dest(config.paths()["failed"], pdf.name)
+    try:
+        _move(pdf, dest)
+    except OSError as e:
+        log.warning("%s stays in %s: %s", pdf.name, pdf.parent.name, e)
+    else:
+        dest.with_name(dest.name + ".txt").write_text(why + "\n", encoding="utf-8")
+
+
+def _let_go(error: BaseException | None) -> None:
+    """Close what a failed conversion left open: its error still refers to it, and Windows does not move an open file."""
+    while error is not None:
+        traceback.clear_frames(error.__traceback__)
+        error = error.__cause__ or error.__context__
+    gc.collect()
+
+
 def ingest_file(pdf: Path, engine: str | None = None, move: bool = True) -> int | None:
-    """Ingest one PDF. Returns the new source id, or None if it was already in the library."""
-    engine = engine or config.load()["convert"]["engine"]
+    """Ingest one PDF. Returns the new source id, or None if it was already in the library. Raises InUse if it is in the
+    inbox and cannot be moved from there yet; with any other error it goes to library/failed."""
+    engine = convert.engine(engine)
     paths = config.paths()
+    in_inbox = move and pdf.parent == paths["inbox"]
+    in_staging = move and pdf.parent == paths["staging"]  # a copy that the ingest command made
     with _ingest_lock:
+        if in_inbox and _in_use(pdf):
+            raise InUse(pdf)
         STATUS["current"] = pdf.name
         try:
             h = file_hash(pdf)
             if store.has_hash(h):
                 log.info("already in library: %s", pdf.name)
-                if move and pdf.parent == paths["staging"]:
+                if in_staging:
                     pdf.unlink()
-                elif move and pdf.parent == paths["inbox"]:
-                    shutil.move(str(pdf), _unique_dest(paths["failed"], pdf.name))
-                    (paths["failed"] / (pdf.name + ".txt")).write_text("Duplicate: already in the library.\n")
+                elif in_inbox:
+                    _park(pdf, "Duplicate: already in the library.")
                 return None
             t0 = time.perf_counter()
             meta = convert.read_meta(pdf)
@@ -87,16 +165,17 @@ def ingest_file(pdf: Path, engine: str | None = None, move: bool = True) -> int 
                 folder = paths["books"] if filed == "book" else paths["papers"]
                 if pdf.parent.resolve() != folder.resolve() and convert.chapter_info(pdf):
                     meta.title = f"{pdf.parent.name}: {meta.title}"  # chapter file inside a book's folder
-            pages = _pages(pdf, h, engine)
-            chunks = chunk.chunk_pages(pages, max_chars=config.load()["search"]["max_chunk_chars"])
-            if not chunks:
-                raise RuntimeError("no text found (scanned PDF? try engine = \"marker\")")
-            vecs = _embed_chunks(chunks)
+            n_pages, chunks, vecs = _passages(pdf, h, engine)
             dest = pdf
             if move:
                 folder = paths["papers"] if meta.kind == "paper" else paths["books"]
                 dest = _unique_dest(folder, pdf.name)
-                shutil.move(str(pdf), dest)
+                try:
+                    _move(pdf, dest)
+                except OSError:
+                    if in_inbox and _in_use(pdf):  # opened while it was read; its converted text is kept for the next try
+                        raise InUse(pdf) from None
+                    raise
             sid = store.add_source(dest, h, meta, engine, chunks, vecs)
             offset = convert.page_offset(dest)
             if offset is not None:  # printed page numbers in citations; 'rlib edit' can correct it
@@ -106,16 +185,18 @@ def ingest_file(pdf: Path, engine: str | None = None, move: bool = True) -> int 
             except ValueError as e:
                 log.warning("%s", e)
             secs = time.perf_counter() - t0
-            log.info("ingested %s: %d pages, %d chunks, %.0f s", pdf.name, len(pages), len(chunks), secs)
+            log.info("ingested %s: %d pages, %d chunks, %.0f s", pdf.name, n_pages, len(chunks), secs)
             STATUS["done"].append({"file": pdf.name, "source_id": sid, "chunks": len(chunks), "seconds": round(secs)})
             return sid
-        except Exception as e:  # keep the watcher alive; park the file with the reason
+        except InUse:
+            raise
+        except Exception as e:
             log.error("failed %s: %s", pdf.name, e)
             STATUS["errors"].append({"file": pdf.name, "error": str(e)})
-            if move and pdf.exists() and pdf.parent in (paths["inbox"], paths["staging"]):
-                dest = _unique_dest(paths["failed"], pdf.name)
-                shutil.move(str(pdf), dest)
-                (paths["failed"] / (dest.name + ".txt")).write_text(traceback.format_exc())
+            if (in_inbox or in_staging) and pdf.exists():
+                why = f"{e}\n\nWhere it went wrong in the program:\n{traceback.format_exc()}"
+                _let_go(e)
+                _park(pdf, why)
             raise
         finally:
             STATUS["current"] = None
@@ -123,29 +204,42 @@ def ingest_file(pdf: Path, engine: str | None = None, move: bool = True) -> int 
             del STATUS["errors"][:-20]
 
 
+def pdfs_in(folder: Path) -> list[Path]:
+    return sorted(p for p in folder.iterdir() if p.suffix.lower() == ".pdf" and p.is_file())
+
+
 def scan_inbox() -> list[int]:
     ids = []
-    for pdf in sorted(config.paths()["inbox"].glob("*.pdf")):
+    for pdf in pdfs_in(config.paths()["inbox"]):
         try:
             sid = ingest_file(pdf)
             if sid:
                 ids.append(sid)
-        except Exception:
+        except InUse as e:
+            log.warning("%s", e)
+        except Exception:  # ingest_file has said why
             pass
     return ids
 
 
-def reindex(source_id: int | None = None) -> None:
-    """Re-chunk from the cached conversion and re-embed (after changing the embedding model
-    or chunk size). Does not re-run PDF conversion."""
+def reindex(source_id: int | None = None, engine: str | None = None) -> list[str]:
+    """Re-chunk and re-embed (after changing the embedding model or chunk size). The PDFs are not read again, unless
+    `engine` names another converter (after going from the small version to the full one). Returns the names of
+    those that failed: they keep their old passages, and the others go on."""
+    failed = []
     for s in store.sources():
         if source_id is not None and s["id"] != source_id:
             continue
-        pages = _pages(Path(s["path"]), s["file_hash"], s["engine"])
-        chunks = chunk.chunk_pages(pages, max_chars=config.load()["search"]["max_chunk_chars"])
-        vecs = _embed_chunks(chunks)
-        store.replace_chunks(s["id"], chunks, vecs)
+        reader = convert.engine(engine) if engine else s["engine"]
+        try:
+            _, chunks, vecs = _passages(Path(s["path"]), s["file_hash"], reader)
+        except Exception as e:
+            log.error("failed %s: %s", s["short"], e)
+            failed.append(s["short"])
+            continue
+        store.replace_chunks(s["id"], chunks, vecs, reader)
         log.info("reindexed %s: %d chunks", s["short"], len(chunks))
+    return failed
 
 
 class InboxWatcher(threading.Thread):
@@ -155,20 +249,41 @@ class InboxWatcher(threading.Thread):
         super().__init__(daemon=True, name="inbox-watcher")
         self.every = every
         self.stop_event = threading.Event()
-        self.sizes: dict[Path, int] = {}
+        self.seen: dict[Path, tuple] = {}  # size and time of each PDF at the last look
+        self.told: set[Path] = set()  # PDFs in use, which the log has mentioned
+        self.stuck: dict[Path, tuple] = {}  # PDFs that failed and could not be moved away: not tried again as they are
 
     def run(self):
+        problem = ""
         while not self.stop_event.wait(self.every):
-            for pdf in sorted(config.paths()["inbox"].glob("*.pdf")):
-                try:
-                    size = pdf.stat().st_size
-                except OSError:
-                    continue
-                if self.sizes.get(pdf) == size:
-                    self.sizes.pop(pdf, None)
-                    try:
-                        ingest_file(pdf)
-                    except Exception:
-                        pass
-                else:
-                    self.sizes[pdf] = size
+            try:
+                self.look()
+                problem = ""
+            except OSError as e:  # such as a network drive that is away for a moment
+                if str(e) != problem:
+                    problem = str(e)
+                    log.warning("could not look into the inbox: %s", e)
+
+    def look(self) -> None:
+        now = {}
+        for pdf in pdfs_in(config.paths()["inbox"]):
+            try:
+                stat = pdf.stat()
+            except OSError:
+                continue
+            now[pdf] = (stat.st_size, stat.st_mtime_ns)
+        for pdf, state in now.items():
+            if self.seen.get(pdf) != state or self.stuck.get(pdf) == state:
+                continue
+            try:
+                ingest_file(pdf)
+            except InUse as e:
+                if pdf not in self.told:
+                    log.info("%s", e)
+                    self.told.add(pdf)
+            except Exception:  # ingest_file has said why
+                if pdf.exists():
+                    self.stuck[pdf] = state
+        self.seen = now
+        self.told &= now.keys()
+        self.stuck = {pdf: state for pdf, state in self.stuck.items() if pdf in now}

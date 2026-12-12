@@ -85,7 +85,14 @@ def passages_block(results: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
+PLAIN = ("The formulas in {which} are plain text taken from the PDF, not LaTeX, and parts may be missing or out of "
+         "order (□ is a symbol that could not be read). Copy such a formula as it stands, between backticks instead of "
+         "$ signs, and say that it should be checked on the page.")
+
+
 def explain_user(code: str, filename: str, language: str, results: list[dict], question: str = "") -> str:
     q = question or "Explain how this code implements the theory in the passages."
     code_part = f"CODE ({filename}, {language}):\n```\n{code[:6000]}\n```\n\n" if code.strip() else ""
-    return f"{code_part}PASSAGES:\n\n{passages_block(results)}\n\nQUESTION: {q}"
+    plain = [f"[{i}]" for i, r in enumerate(results, 1) if r.get("engine") == "pymupdf"]
+    note = PLAIN.replace("{which}", ", ".join(plain)) + "\n\n" if plain else ""
+    return f"{code_part}PASSAGES:\n\n{passages_block(results)}\n\n{note}QUESTION: {q}"
