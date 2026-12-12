@@ -1,0 +1,21 @@
+body { margin: 0; padding: 0; font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); color: var(--vscode-foreground); }
+header { position: sticky; top: 0; z-index: 1; background: var(--vscode-editor-background); border-bottom: 1px solid var(--vscode-panel-border); padding: 6px 10px; }
+#tools, #bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+#bar { gap: 6px 10px; min-height: 28px; padding-top: 4px; }
+#buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+#title { flex: 1; min-width: 0; margin: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.75; }
+#number { width: 3.2em; text-align: right; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, transparent); padding: 2px 4px; font: inherit; }
+#count { white-space: nowrap; opacity: 0.75; margin: 0 4px; }
+#larger { margin-right: 2px; }
+button { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border: 1px solid var(--vscode-button-border, transparent); border-radius: 2px; padding: 2px 9px; font: inherit; cursor: pointer; white-space: nowrap; }
+button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+button.main { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+button.main:hover { background: var(--vscode-button-hoverBackground); }
+button:disabled { opacity: 0.4; cursor: default; }
+button:focus-visible, #number:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+#desk { padding: 12px; }
+#problem { margin: 0; line-height: 1.5; }
+#paper { position: relative; margin: 0 auto; }
+#paper img { display: block; width: 100%; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }
+.waiting #paper { opacity: 0.6; transition: opacity 0.2s 0.4s; }
+.mark { position: absolute; box-sizing: content-box; margin: -3px 0 0 -7px; padding: 1px 5px; border: 2px solid #d97706; border-radius: 4px; background: rgba(245, 158, 11, 0.18); pointer-events: none; }

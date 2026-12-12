@@ -18,9 +18,9 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
-from . import config, embed, engine, ingest, llm, search, store
+from . import config, embed, engine, ingest, llm, pages, search, store
 
 log = logging.getLogger("rlib")
 STATE = {"search": None, "search_ready": False, "llm_ready": False, "llm_error": None}
@@ -108,6 +108,31 @@ class OpenBody(BaseModel):
     page: int | None = None
 
 
+class LinkedPage(BaseModel):
+    """What a saved link says about its page (see vscode-extension/links.js)."""
+    model_config = ConfigDict(coerce_numbers_to_str=True)  # the file can have been edited by hand: "year": 2020
+
+    title: str | None = None
+    authors: str | None = None
+    year: str | None = None
+    doi: str | None = None
+    arxiv: str | None = None
+    section: str | None = None
+    item: str | None = None       # such as "eq. (2.14)"
+    page: int | None = None       # as printed on it
+    pdf_page: int | None = None
+    pdf_pages: int | None = None
+
+
+class PageBody(BaseModel):
+    id: int | None = None         # a passage: its first page
+    source: int | None = None     # or a book or paper, and a page of its PDF
+    page: int = 1
+    item: str = ""                # to mark on the page
+    link: LinkedPage | None = None  # or the page that a saved link is about
+    width: int = 1200             # of the picture, in pixels
+
+
 @app.get("/health")
 def health():
     srcs = store.sources()
@@ -162,6 +187,21 @@ def get_chunk(chunk_id: int, neighbours: int = 0):
     for r in rows:
         r["citation"] = store.citation(r)
     return rows
+
+
+@app.post("/page")
+def page(body: PageBody):
+    """A page as a picture, with what on it code can be linked to."""
+    try:
+        if body.link is not None:
+            return pages.of_link(body.link.model_dump(exclude_none=True), body.width)
+        if body.id is not None:
+            return pages.of_passage(body.id, body.width)
+        if body.source is not None:
+            return pages.of_page(body.source, body.page, body.width, body.item)
+    except pages.NotThere as e:
+        raise HTTPException(404, str(e)) from None
+    raise HTTPException(400, "give id, source or link")
 
 
 def viewer_command(pdf: str, page: int) -> str | list[str]:

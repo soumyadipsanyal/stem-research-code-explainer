@@ -1,0 +1,78 @@
+{
+  "about": "Which page of a book or paper each piece of code comes from. The VS Code extension of https://github.com/soumyadipsanyal/stem-research-code-explainer shows these links above the code and opens the pages.",
+  "version": 1,
+  "links": [
+    {
+      "file": "code/leapfrog.py",
+      "function": "velocity_verlet",
+      "cite": "Numerical methods, §3.2, p. 4, eq. (3.2)",
+      "source": {
+        "title": "Numerical methods: demo notes",
+        "year": "2026",
+        "section": "3.2",
+        "heading": "3.2 The leapfrog (velocity Verlet) method",
+        "item": "eq. (3.2)",
+        "page": 4,
+        "pdf_page": 5,
+        "pdf_pages": 5
+      },
+      "checked": "2026-12-12",
+      "starts": "def velocity_verlet(x: float, v: float, h: float, n: int) -> tuple[float, float]:",
+      "lines": "0251241 1dd9b66 1df93e1 2cd85bf 20e9e1f 2dd9b66 2229eb2 1c7bebf"
+    },
+    {
+      "file": "code/newton.py",
+      "function": "newton",
+      "cite": "Numerical methods, §2.2, p. 3, eq. (2.3)",
+      "source": {
+        "title": "Numerical methods: demo notes",
+        "year": "2026",
+        "section": "2.2",
+        "heading": "2.2 Newton's method",
+        "item": "eq. (2.3)",
+        "page": 3,
+        "pdf_page": 4,
+        "pdf_pages": 5
+      },
+      "checked": "2026-12-12",
+      "starts": "def newton(f, df, x0: float, tol: float = 1e-12, max_steps: int = 50) -> float:",
+      "lines": "020f01c 138150a 152f856 26aa20c 2d4ba13 3e49a68 2966927 28c79f2 31b20b0 268aa0d 158b6e9"
+    },
+    {
+      "file": "code/simpson.py",
+      "function": "simpson",
+      "cite": "Numerical methods, §2.1, p. 3, eq. (2.2)",
+      "source": {
+        "title": "Numerical methods: demo notes",
+        "year": "2026",
+        "section": "2.1",
+        "heading": "2.1 The trapezoidal and Simpson rules",
+        "item": "eq. (2.2)",
+        "page": 3,
+        "pdf_page": 4,
+        "pdf_pages": 5
+      },
+      "checked": "2026-12-12",
+      "starts": "def simpson(f, a: float, b: float, n: int) -> float:",
+      "lines": "0406119 1059c3d 2e09f60 1572a89 1f1dff8 16f46c1 1ba747c 13e5182"
+    },
+    {
+      "file": "code/simpson.py",
+      "function": "trapezoid",
+      "cite": "Numerical methods, §2.1, p. 3, eq. (2.1)",
+      "source": {
+        "title": "Numerical methods: demo notes",
+        "year": "2026",
+        "section": "2.1",
+        "heading": "2.1 The trapezoidal and Simpson rules",
+        "item": "eq. (2.1)",
+        "page": 3,
+        "pdf_page": 4,
+        "pdf_pages": 5
+      },
+      "checked": "2026-12-12",
+      "starts": "def trapezoid(f, a: float, b: float, n: int) -> float:",
+      "lines": "0ee61d2 1572a89 1d686ce"
+    }
+  ]
+}

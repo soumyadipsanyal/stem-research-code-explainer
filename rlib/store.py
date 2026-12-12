@@ -177,6 +177,29 @@ def sources() -> list[dict]:
         return [dict(r) for r in rows]
 
 
+def source(sid: int) -> dict | None:
+    with connect() as con:
+        row = con.execute("SELECT * FROM sources WHERE id=?", (sid,)).fetchone()
+        return dict(row) if row else None
+
+
+def chunks_on(sid: int, page: int) -> list[dict]:
+    """The chunks that a PDF page has a part of, in the book's order."""
+    with connect() as con:
+        ids = [r["id"] for r in con.execute(
+            "SELECT id FROM chunks WHERE source_id=? AND ? BETWEEN page_start AND page_end ORDER BY ord", (sid, page))]
+    got = get_chunks(ids)
+    return [got[i] for i in ids if i in got]
+
+
+def section_pages(sid: int, section: str) -> list[int]:
+    """The PDF pages that a section is on, from the first to the last."""
+    with connect() as con:
+        a, b = con.execute("SELECT MIN(page_start), MAX(page_end) FROM chunks WHERE source_id=? AND section=?",
+                           (sid, section)).fetchone()
+        return list(range(a, b + 1)) if a else []
+
+
 def load_vectors() -> tuple[np.ndarray, np.ndarray]:
     with connect() as con:
         rows = con.execute("SELECT chunk_id, vec FROM vectors ORDER BY chunk_id").fetchall()

@@ -4,14 +4,17 @@ const cp = require("child_process");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
+const code = require("./code");
+const saved = require("./savedlinks");
+const { PageView } = require("./pageview");
 
 let serverProc = null;
 let provider = null;
+let pageView = null;
 let current = null; // AbortController of the running request
+let shown = { piece: null, results: [] }; // the passages in the panel, and the code they are for
 let saveTimer = null;
 let output = null;
-
-const SKIP_LANGS = new Set(["markdown", "plaintext", "json", "jsonc", "log", "Log", "output", "scminput"]);
 
 function cfg() {
   return vscode.workspace.getConfiguration("researchLibrary");
@@ -70,7 +73,8 @@ function startServer(root) {
   });
 }
 
-async function ensureServer() {
+// say: shows the user that it takes a moment
+async function ensureServer(say = () => {}) {
   let h = await healthy();
   if (h) return h;
   if (!cfg().get("autoStartServer")) {
@@ -81,7 +85,7 @@ async function ensureServer() {
     if (!root) throw new Error("Set researchLibrary.projectFolder to the folder you installed the Research Library in.");
     startServer(root);
   }
-  post({ type: "status", text: "Starting the library server..." });
+  say("Starting the library server...");
   for (let i = 0; i < 120; i++) {
     await new Promise((r) => setTimeout(r, 500));
     h = await healthy();
@@ -99,58 +103,15 @@ async function stopServer() {
   if (p) setTimeout(() => { try { p.kill(); } catch {} }, 4000);
 }
 
-// ------------------------------------------------------------------ reading the code
-
-const FUNCTION_KINDS = new Set([
-  vscode.SymbolKind.Function, vscode.SymbolKind.Method, vscode.SymbolKind.Constructor,
-]);
-const CONTAINER_KINDS = new Set([vscode.SymbolKind.Class, vscode.SymbolKind.Module, vscode.SymbolKind.Namespace]);
-
-function deepest(symbols, pos, kinds) {
-  let best = null;
-  for (const s of symbols || []) {
-    const r = s.range || (s.location && s.location.range);
-    if (!r || !r.contains(pos)) continue;
-    if (kinds.has(s.kind)) best = s;
-    const inner = deepest(s.children, pos, kinds);
-    if (inner) best = inner;
-  }
-  return best;
-}
-
-async function codeContext(editor) {
-  const doc = editor.document;
-  const sel = editor.selection;
-  const n = cfg().get("contextLines");
-  let range;
-  let how;
-  if (!sel.isEmpty) {
-    range = new vscode.Range(sel.start, sel.end);
-    how = "selection";
-  } else {
-    let symbols = [];
-    try {
-      symbols = await vscode.commands.executeCommand("vscode.executeDocumentSymbolProvider", doc.uri);
-    } catch {}
-    const fn = deepest(symbols, sel.active, FUNCTION_KINDS) || deepest(symbols, sel.active, CONTAINER_KINDS);
-    const fr = fn && (fn.range || fn.location.range);
-    if (fr && fr.end.line - fr.start.line <= 4 * n) {
-      range = fr;
-      how = fn.name;
-    } else {
-      const a = Math.max(0, sel.active.line - Math.floor(n / 2));
-      const b = Math.min(doc.lineCount - 1, sel.active.line + Math.floor(n / 2));
-      range = new vscode.Range(a, 0, b, doc.lineAt(b).text.length);
-      how = `lines ${a + 1}-${b + 1}`;
-    }
-  }
-  return {
-    code: doc.getText(range).slice(0, 12000),
-    filename: path.basename(doc.fileName),
-    language: doc.languageId,
-    where: how,
-    lines: `${range.start.line + 1}-${range.end.line + 1}`,
-  };
+// Ask the library server something. If it refuses, its own words are the error.
+async function request(p, body, say) {
+  await ensureServer(say);
+  const res = await fetch(url(p), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (res.ok) return res.json();
+  const { detail } = await res.json().catch(() => ({}));
+  if (detail === "Not Found") throw new Error("The library server that is running is older than this extension. Run 'Research Library: Restart server'.");
+  if (Array.isArray(detail) && detail[0]) throw new Error(`${(detail[0].loc || []).slice(-1)}: ${detail[0].msg}`); // what was wrong in a link
+  throw new Error(typeof detail === "string" ? detail : `server error ${res.status}`);
 }
 
 // ------------------------------------------------------------------ running a request
@@ -169,14 +130,15 @@ async function reveal() {
   for (let i = 0; i < 20 && !(provider && provider.ready); i++) await new Promise((r) => setTimeout(r, 100));
 }
 
-async function run(mode, body, quiet = false) {
+// piece: the code that the passages are for, to link it to one of them
+async function run(mode, { piece = null, ...body }, quiet = false) {
   if (current) current.abort();
   const ctl = new AbortController();
   current = ctl;
   if (!quiet) await reveal();
-  post({ type: "start", mode, where: body.where, filename: body.filename, question: body.question || "" });
+  post({ type: "start", mode, where: body.where, filename: body.filename, question: body.question || "", piece, aim: piece && saved.aimOf(piece) });
   try {
-    await ensureServer();
+    await ensureServer((text) => post({ type: "status", text }));
     const res = await fetch(url("/run"), {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -195,7 +157,13 @@ async function run(mode, body, quiet = false) {
       while ((i = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, i).trim();
         buf = buf.slice(i + 1);
-        if (line) post(JSON.parse(line));
+        if (!line) continue;
+        const msg = JSON.parse(line);
+        if (msg.type === "results") {
+          shown = { piece, results: msg.results };
+          msg.linked = saved.linkedIn(shown);
+        }
+        post(msg);
       }
     }
   } catch (e) {
@@ -206,17 +174,16 @@ async function run(mode, body, quiet = false) {
 }
 
 async function fromEditor(mode) {
-  const ed = vscode.window.activeTextEditor;
+  const ed = code.editor();
   if (!ed) {
     vscode.window.showInformationMessage("Research Library: open a code file first.");
     return;
   }
-  const ctx = await codeContext(ed);
-  return run(mode, ctx);
+  return run(mode, await code.context(ed));
 }
 
 async function ask() {
-  const ed = vscode.window.activeTextEditor;
+  const ed = code.editor();
   const hasSel = ed && !ed.selection.isEmpty;
   const q = await vscode.window.showInputBox({
     prompt: hasSel ? "Ask the library (your selected code is included)" : "Ask the library",
@@ -224,7 +191,7 @@ async function ask() {
     ignoreFocusOut: true,
   });
   if (!q) return;
-  const ctx = hasSel ? await codeContext(ed) : { code: "", filename: "", language: "", where: "" };
+  const ctx = hasSel ? await code.context(ed) : { code: "", filename: "", language: "", where: "" };
   return run("ask", { ...ctx, question: q });
 }
 
@@ -267,18 +234,17 @@ class Provider {
 <script nonce="${nonce}" src="${u("media", "panel.js")}"></script>
 </body></html>`;
     view.webview.onDidReceiveMessage(async (m) => {
-      if (m.type === "ready") this.ready = true;
-      if (m.type === "open") {
-        try {
-          await fetch(url("/open"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: m.id }) });
-        } catch (e) {
-          vscode.window.showErrorMessage("Could not open the PDF: " + e.message);
+      try {
+        if (m.type === "ready") this.ready = true;
+        if (m.type === "open") await pageView.show({ id: m.id });
+        if (m.type === "link") await pageView.linkPassage(m.id, m.piece);
+        if (m.type === "ask") {
+          const ed = code.editor();
+          const ctx = m.withCode && ed ? await code.context(ed) : { code: "", filename: "", language: "", where: "" };
+          run("ask", { ...ctx, question: m.question }, true);
         }
-      }
-      if (m.type === "ask") {
-        const ed = vscode.window.activeTextEditor;
-        const ctx = m.withCode && ed ? await codeContext(ed) : { code: "", filename: "", language: "", where: "" };
-        run("ask", { ...ctx, question: m.question }, true);
+      } catch (e) {
+        vscode.window.showErrorMessage(e.message || String(e));
       }
     });
     view.onDidDispose(() => { this.view = null; this.ready = false; });
@@ -288,8 +254,12 @@ class Provider {
 function activate(context) {
   output = vscode.window.createOutputChannel("Research Library");
   provider = new Provider(context);
+  pageView = new PageView(context, request);
+  saved.register(context, (linked) => pageView.openLink(linked));
   context.subscriptions.push(
     output,
+    code.watch(),
+    saved.changes(() => post({ type: "linked", linked: saved.linkedIn(shown) })),
     vscode.window.registerWebviewViewProvider("researchLibrary.view", provider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -309,16 +279,16 @@ function activate(context) {
     }),
     vscode.workspace.onDidSaveTextDocument((doc) => {
       if (!cfg().get("searchOnSave") || !provider.view || !provider.view.visible) return;
-      if (SKIP_LANGS.has(doc.languageId) || current) return;
-      const ed = vscode.window.activeTextEditor;
+      if (!code.isCode(doc) || current) return;
+      const ed = code.editor();
       if (!ed || ed.document !== doc) return;
       clearTimeout(saveTimer);
-      saveTimer = setTimeout(async () => run("auto", await codeContext(ed), true), 600);
+      saveTimer = setTimeout(async () => run("auto", await code.context(ed), true), 600);
     }),
   );
   if (cfg().get("autoStartServer")) {
     healthy().then((h) => {
-      if (h) return;
+      if (h || serverProc) return;
       const root = projectFolder();
       if (!root) {
         output.appendLine("researchLibrary.projectFolder is not set yet: the first shortcut you use asks for the folder.");

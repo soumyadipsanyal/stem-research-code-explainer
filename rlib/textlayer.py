@@ -13,6 +13,7 @@ No rule here knows a book or a publisher: each compares a line with the rest of 
 from __future__ import annotations
 
 import re
+import threading
 import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -23,6 +24,9 @@ import pymupdf
 
 VERSION = 1  # raise it when the output changes: converted text is kept, and this is part of its file name
 FLAGS = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+# For everything that opens a PDF: PyMuPDF is not made for several threads, and the server draws pages (see pages.py) while
+# it reads new PDFs.
+LOCK = threading.Lock()
 
 # ---- characters
 BOLD = re.compile(r"bold|black|heavy|demi|semibd|medi|cmbx|cmssbx|bx\d|\.b$|-b$|bd(?:$|[-,])", re.I)
@@ -605,11 +609,20 @@ def document(pdf: Path) -> pymupdf.Document:
 
 def read(pdf: Path, max_pages: int = 0) -> list[tuple[int, str]]:
     """[(PDF page number, its text as Markdown)]"""
-    with document(pdf) as doc:
-        n = min(max_pages or doc.page_count, doc.page_count)
-        pages = [_rows(doc[i]) for i in range(n)]
-        heights = [doc[i].rect.height for i in range(n)]
-        scan = _is_scan(doc)
+    pages, heights = [], []
+    with LOCK:
+        doc = document(pdf)
+        n = doc.page_count
+    try:
+        for i in range(min(max_pages or n, n)):
+            with LOCK:  # anew for each page, so that drawing one does not wait for a whole book
+                pages.append(_rows(doc[i]))
+                heights.append(doc[i].rect.height)
+        with LOCK:
+            scan = _is_scan(doc)
+    finally:
+        with LOCK:
+            doc.close()
     _drop_running_heads(pages, heights, _Style(pages, scan))
     st = _Style(pages, scan)
     chapters, chapter = [], ""  # the chapter of the first numbered section on each page or after it

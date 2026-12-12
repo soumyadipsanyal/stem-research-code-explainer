@@ -3,8 +3,9 @@
 demo/notes.md holds short notes on numerical methods, written for this app so they can be shared freely, and
 demo/code holds small programs that implement them. 'python -m rlib demo' typesets the notes as a PDF with
 numbered sections and equations, an algorithm box and printed page numbers, so citations look as they do
-for a real book, and puts it in library/inbox. demo/retrieval.jsonl and demo/explain.jsonl are test sets for
-it, e.g.  python -m rlib.evaluate retrieval --file demo/retrieval.jsonl"""
+for a real book, and puts it in library/inbox. demo/theory-links.json has saved links from some of the programs
+to its pages. demo/retrieval.jsonl and demo/explain.jsonl are test sets for it, e.g.
+python -m rlib.evaluate retrieval --file demo/retrieval.jsonl"""
 from __future__ import annotations
 
 import html

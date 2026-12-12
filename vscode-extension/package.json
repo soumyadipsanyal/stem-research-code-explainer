@@ -3,18 +3,19 @@
   "displayName": "Research Library",
   "description": "Shortcuts that pull up the theory behind your code from your own books and papers.",
   "publisher": "research-library",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "GPL-3.0-or-later",
   "private": true,
   "engines": { "vscode": "^1.85.0" },
   "categories": ["Other"],
   "main": "./extension.js",
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": ["onStartupFinished", "onWebviewPanel:researchLibrary.page"],
   "contributes": {
     "commands": [
       { "command": "researchLibrary.theory", "title": "Research Library: Theory for this code" },
       { "command": "researchLibrary.explain", "title": "Research Library: Explain this code with theory" },
       { "command": "researchLibrary.ask", "title": "Research Library: Ask the library" },
+      { "command": "researchLibrary.links", "title": "Research Library: Show saved links" },
       { "command": "researchLibrary.restartServer", "title": "Research Library: Restart server" },
       { "command": "researchLibrary.showLog", "title": "Research Library: Show server log" }
     ],
@@ -32,6 +33,9 @@
       "researchLibrary": [
         { "type": "webview", "id": "researchLibrary.view", "name": "Theory" }
       ]
+    },
+    "configurationDefaults": {
+      "workbench.editor.autoLockGroups": { "mainThreadWebview-researchLibrary.page": true }
     },
     "configuration": {
       "title": "Research Library",

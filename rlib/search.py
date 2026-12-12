@@ -102,6 +102,7 @@ def search(query: str, code: str = "", filename: str = "", k: int | None = None,
             "section": c["section"],
             "labels": c["labels"],
             "page": c["page_start"],
+            "page_end": c["page_end"],
             "pdf": c["path"],
             "text": c["text"],
             "engine": c["engine"],  # who read the PDF: "marker" writes LaTeX, "pymupdf" plain text

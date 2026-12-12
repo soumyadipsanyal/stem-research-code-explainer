@@ -26,8 +26,8 @@ watch_inbox = true           # ingest PDFs dropped into library/inbox while the 
 watch_seconds = 10
 
 [viewer]
-# How clicking a citation opens its PDF. "auto": Edge on Windows (it honours #page=N, so the PDF opens at
-# the cited page); the default PDF viewer on macOS and Linux (which opens at the first page).
+# How "Open the PDF", above a page in VS Code, opens it. "auto": Edge on Windows (it honours #page=N, so the PDF
+# opens at that page); the default PDF viewer on macOS and Linux (which opens at the first page).
 # Or give a command. {uri} = file:///...pdf#page=N, {path} = the PDF's path, {page} = the PDF page. E.g.
 #   SumatraPDF (Windows): '"C:\Program Files\SumatraPDF\SumatraPDF.exe" -reuse-instance -page {page} "{path}"'
 #   Okular (Linux):       'okular -p {page} "{path}"'

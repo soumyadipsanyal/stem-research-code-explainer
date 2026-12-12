@@ -55,7 +55,7 @@ def page_offset(pdf: Path, samples: int = 40) -> int | None:
     """PDF page minus printed page, so citations can show the book's own page numbers.
     From the file name for Cambridge chapter files (when the page count matches the range), otherwise from
     the PDF's page labels when they are numeric and agree on at least 80% of sampled pages. None if unsure."""
-    with textlayer.document(pdf) as doc:
+    with textlayer.LOCK, textlayer.document(pdf) as doc:
         n = doc.page_count
         ch = chapter_info(pdf)
         if ch and ch[1] and ch[2] - ch[1] + 1 == n:
@@ -69,7 +69,7 @@ def page_offset(pdf: Path, samples: int = 40) -> int | None:
 
 
 def read_meta(pdf: Path) -> Meta:
-    with textlayer.document(pdf) as doc:
+    with textlayer.LOCK, textlayer.document(pdf) as doc:
         md, pages = doc.metadata or {}, doc.page_count
         first = "\n".join(doc[i].get_text("text") for i in range(min(2, pages)))
     arxiv = re.search(r"arXiv:\s*(\d{4}\.\d{4,5})(v\d+)?", first)

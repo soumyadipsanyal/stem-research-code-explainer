@@ -14,7 +14,8 @@ body { font-family: var(--vscode-font-family); font-size: var(--vscode-font-size
 .body.collapsed { max-height: 14em; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 75%, transparent); }
 a { color: var(--vscode-textLink-foreground); cursor: pointer; text-decoration: none; }
 a:hover { text-decoration: underline; }
-a.more { font-size: 0.85em; }
+a.more, a.link, .linked { font-size: 0.85em; margin-right: 12px; }
+.linked { opacity: 0.75; }
 a.cite { font-weight: 600; }
 .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 .unverified { border-bottom: 2px dashed var(--vscode-editorError-foreground, #f14c4c); background: rgba(241, 76, 76, 0.12); cursor: help; }

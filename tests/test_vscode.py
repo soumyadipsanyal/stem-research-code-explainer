@@ -44,15 +44,25 @@ class Extension(unittest.TestCase):
             names = z.namelist()
             about = json.loads(z.read("extension/package.json"))
             program, style = (z.read(f"extension/{name}").decode("utf-8") for name in ("extension.js", "lib/katex/katex.min.css"))
-        panel = ["/".join(re.findall(r'"(.+?)"', parts)) for parts in re.findall(r"\$\{u\((.+?)\)\}", program)]
+            parts = [f"{name}.js" for name in re.findall(r'require\("\./(\w+)"\)', program)]
+            page = z.read("extension/pageview.js").decode("utf-8")
+        files = lambda text: ["/".join(re.findall(r'"(.+?)"', names)) for names in re.findall(r"\$\{u\((.+?)\)\}", text)]  # noqa: E731
+        panel = [*files(program), *(f"media/{name}" for name in files(page))]
         fonts = re.findall(r"url\((fonts/[^)]+\.woff2)\)", style)
-        self.assertEqual((len(panel), len(fonts)), (5, 20))
-        for name in (*panel, *(f"lib/katex/{f}" for f in fonts), about["main"].removeprefix("./"), "media/icon.svg", "README.md", "LICENSE",
-                     "lib/katex/LICENSE", "lib/katex/fonts/OFL.txt", "lib/marked/LICENSE"):
+        self.assertEqual((len(panel), len(parts), len(fonts)), (5 + 2, 3, 20))
+        for name in (*panel, *parts, *(f"lib/katex/{f}" for f in fonts), about["main"].removeprefix("./"), "links.js", "media/icon.svg",
+                     "README.md", "LICENSE", "lib/katex/LICENSE", "lib/katex/fonts/OFL.txt", "lib/marked/LICENSE"):
             self.assertEqual(names.count(f"extension/{name}"), 1, name)
         self.assertEqual([n for n in names if "node_modules" in n or n.endswith(".vsix")], [])
         settings = about["contributes"]["configuration"]["properties"]
         self.assertEqual(settings["researchLibrary.projectFolder"]["default"], str(config.ROOT))
+
+    def test_the_page_has_its_name_in_the_settings(self):
+        """VS Code locks the part of the window with the page, and opens the page again, by its name."""
+        about = json.loads((vscode.FOLDER / "package.json").read_text(encoding="utf-8"))
+        name = re.search(r'const TYPE = "(.+?)"', (vscode.FOLDER / "pageview.js").read_text(encoding="utf-8"))[1]
+        self.assertIn(f"onWebviewPanel:{name}", about["activationEvents"])
+        self.assertEqual(about["contributes"]["configurationDefaults"]["workbench.editor.autoLockGroups"], {f"mainThreadWebview-{name}": True})
 
     def test_the_versions_agree(self):
         about = json.loads((vscode.FOLDER / "package.json").read_text(encoding="utf-8"))

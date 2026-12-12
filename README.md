@@ -4,8 +4,9 @@ Your own books and papers, searchable from your code editor.
 
 Select some code, or put the cursor inside a function, and press a shortcut. The library finds the passages
 in your PDFs that explain what the code does, cited with section and printed page number ("Smith, §2.1.3,
-p. 87"). With a language model it can also explain the code, using only those passages. Claude Code can
-search the same library.
+p. 87"). Link a function to the page it comes from: the reference then stands above it, for everybody who has the
+code, and asks to be checked again when the function changes. With a language model the library can also explain
+the code, using only those passages. Claude Code can search the same library.
 
 It runs on any laptop. Finding passages needs no graphics card and no AI model: the small version takes about
 300 MB and answers in milliseconds. The full version, for a computer with an NVIDIA graphics card, adds
@@ -22,7 +23,7 @@ it up.
 
 | In VS Code | Shortcut | What you get |
 |---|---|---|
-| Theory for this code | Ctrl+Alt+T | The passages from your library that explain the selected code, in a panel beside it. Click a citation to open the PDF at that page. |
+| Theory for this code | Ctrl+Alt+T | The passages from your library that explain the selected code, in a panel beside it. Click a citation to see that page beside your code. |
 | Explain this code with theory | Ctrl+Alt+E | The same passages, and an explanation that links each part of the code to the equations in them and points out where the code differs (a missing factor, a sign, a different condition). |
 | Ask the library | Ctrl+Alt+Q | The passages that answer a question in your own words, with your selected code if there is any, and a written answer from them. |
 
@@ -32,6 +33,38 @@ Control+Option+T, E and Q.
 
 For **Claude Code** it is an MCP server with three tools: `search_library`, `get_section` (read a whole
 section) and `list_sources`. Claude is told to cite the passages it uses and to copy equations exactly.
+
+## Saved links
+
+Once you have found the page that a function comes from, keep it, so that nobody has to look for it again: click
+**Link to ...** under the passage and choose the equation, theorem, algorithm or section. From then on the
+reference stands above the function.
+
+![A function that has changed since its link was checked, and the page it is linked to](docs/saved-links.png)
+
+*Somebody has changed the last line of `simpson`. The page beside it says h / 3, so the change was a mistake.*
+
+- **Click the reference** to see the page beside the code, with the equation marked. It is the printed page, so you
+  can check the formula itself, not a converted text. You can turn the pages, enlarge them, and link the function
+  to another one.
+- **When the function changes, the link asks to be checked again.** With its page open, the new lines are marked.
+  *Still right* confirms the link for the code as it is now. Comments, docstrings, blank lines and the spaces
+  within a line do not count as changes.
+- **The code is found again** if it stands in another place, has a new name or was moved to another file. If it is
+  gone, the link says so.
+- You can link a function, a class, the lines you have selected, and code in a notebook.
+- **"Research Library: Show saved links"** (in the command palette, Ctrl+Shift+P) lists all links of the open
+  folder, those to check again first.
+
+The links are in `theory-links.json`, in the folder that is open in VS Code. Commit this file with your code: then
+everybody who has the code has the links. Those who also have this app and the PDF see the pages, even if their
+copy of the PDF is a different one, for example with a cover page. Without the app, the file still says in plain
+words which function comes from which page. It holds no text of the books but the section headings. You can also
+write links into it by hand, without `checked`, `starts` and `lines`: they are shown as "not checked yet".
+`demo/theory-links.json` is an example.
+
+Functions are recognised in Python, Julia, C, C++, Fortran, MATLAB, R, Rust, Go, Java, JavaScript and some more
+languages. In others it takes VS Code's extension for the language, or you select the lines.
 
 ## Two versions
 
@@ -114,7 +147,8 @@ version, the first PDF downloads Marker's models.
 
 **3. Press the shortcut.** Open the `demo` folder in VS Code, open `code/metropolis.py`, put the cursor inside
 `metropolis` and press Ctrl+Alt+T. The extension starts the library server when VS Code starts and stops it when
-VS Code closes. (In the full version the models take about 20 seconds to load.)
+VS Code closes. (In the full version the models take about 20 seconds to load.) `code/simpson.py` has
+[saved links](#saved-links) already: click the line above `simpson`, then change something in the function.
 
 If you install VS Code later, run `python -m rlib vscode` to put the extension into it. In an editor made from
 VS Code, such as VSCodium or Cursor, choose Extensions, the ... menu, Install from VSIX, and the file
@@ -186,9 +220,9 @@ a change (in VS Code: "Research Library: Restart server").
   ones you already have, `python -m rlib reindex --engine marker` reads them again (a few seconds a page).
 - **The panel in VS Code.** It is plain JavaScript and CSS, in `vscode-extension/`, with nothing to compile. After a
   change, run `python -m rlib vscode` and restart VS Code.
-- **The PDF viewer.** `[viewer] pdf_command`: by default Edge on Windows, which opens the PDF at the cited
-  page, and your default viewer elsewhere. Examples for SumatraPDF, Okular and Zathura are in
-  `config.example.toml`.
+- **The PDF viewer.** "Open the PDF", above a page, opens the whole PDF with `[viewer] pdf_command`: by default
+  Edge on Windows, at the same page, and your default viewer elsewhere, at the first page. Examples for SumatraPDF,
+  Okular and Zathura are in `config.example.toml`.
 - **Ollama.** `[ollama] url` if it runs elsewhere or on another port; `exe = ""` if you always start it
   yourself; `search_folders` to reuse a portable Ollama and its downloaded models from another app's
   folder (they are only read, never changed).
@@ -240,6 +274,10 @@ with a double-click; on Linux and macOS there are `start.sh` and `stop.sh`.
 - Run `python -m rlib doctor`. It shows which version you have, the settings file, how PDFs are read and
   searched, Ollama, the server and the library.
 - The shortcuts do nothing in VS Code: run `python -m rlib vscode` and restart VS Code.
+- There is nothing above a function that you have linked: VS Code's setting `editor.codeLens` is off.
+- "theory-links.json is not valid JSON": often two people have added links, and git has left its conflict marks in
+  the file. Keep the links of both between the brackets, with commas between them. The app does not change the file
+  until it can read it again.
 - The server's log is `library/server.log` (in VS Code: "Research Library: Show server log").
 - A PDF that could not be read goes to `library/failed`, with a text file beside it that says why. On Windows, one
   that another program has open stays in `library/inbox` until you close it there.
@@ -257,6 +295,8 @@ with a double-click; on Linux and macOS there are `start.sh` and `stop.sh`.
   Ollama). After that it works without internet.
 - Claude is the exception, if you connect it. With an API key, your code and the passages go to Anthropic
   when you use Explain or Ask. In Claude Code, the passages it looks up become part of your conversation.
+- `theory-links.json` is meant to be shared. It names the books and papers behind your code, and has the first line
+  of each linked piece of code and short hashes of its lines, to notice changes.
 - Your library holds other people's copyrighted books and papers, and the index and converted text are
   copies of them. Keep them to yourself. `.gitignore` keeps `config.toml`, `library/`, `prompts/`, your
   test sets and the test reports out of git; check before you push a fork anyway.
@@ -273,7 +313,8 @@ lists every component with its licence.
 
     rlib/                 the app (Python)
     vscode-extension/     the VS Code extension
-    demo/                 sample notes, programs and test sets
+    demo/                 sample notes, programs with saved links, and test sets
+    docs/                 the picture above
     tests/                automated tests, and examples of evaluation sets
     config.example.toml   every setting with its default
     library/              your PDFs, their converted text and the index (made on first use; git ignores it)

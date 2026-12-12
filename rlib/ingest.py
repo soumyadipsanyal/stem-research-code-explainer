@@ -47,6 +47,12 @@ def _pages(pdf: Path, h: str, engine: str) -> list[convert.Page]:
     return pages
 
 
+def page_texts(source: dict) -> dict[int, str]:
+    """The converted text of each page of a book or paper in the library, by PDF page."""
+    kept = _cache_path(source["file_hash"], source["engine"])
+    return {p.number: p.text for p in convert.split_paginated(kept.read_text(encoding="utf-8"))} if kept.exists() else {}
+
+
 def _vectors(texts: list[tuple[str, str]]):
     """One vector for each (heading path, text), or None if the search does without them."""
     if search.method() != "models":

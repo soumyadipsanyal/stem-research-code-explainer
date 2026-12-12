@@ -2,7 +2,8 @@
 (function () {
   const vscode = acquireVsCodeApi();
   const $ = (id) => document.getElementById(id);
-  let state = vscode.getState() || { results: [], answer: "", status: "", notes: [], query: "", stage: "" };
+  // piece: the code that the passages are for, aim: what it is called, linked: the passages it is linked to already
+  let state = vscode.getState() || { results: [], answer: "", status: "", notes: [], query: "", stage: "", piece: null, aim: "", linked: [] };
   let pending = false;
 
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -125,13 +126,19 @@
     $("results").innerHTML = q + plain + state.results.map((r, i) => `
       <div class="card" id="card${i + 1}">
         <div class="head"><span class="num">[${i + 1}]</span>
-          <a class="open" data-id="${r.id}" title="Open the PDF at this page">${esc(r.citation)}</a></div>
+          <a class="open" tabindex="0" data-id="${r.id}" title="Show this page beside the code">${esc(r.citation)}</a></div>
         <div class="heading">${esc(r.heading || r.title || "")}</div>
         ${r.labels ? `<div class="labels">${esc(r.labels)}</div>` : ""}
         <div class="body collapsed">${r.engine === "pymupdf" ? renderPlain(r.text) : render(r.text, false)}</div>
-        <a class="more">Show more</a>
+        <a class="more" tabindex="0">Show more</a>${linkOf(r)}
       </div>`).join("");
     vscode.setState(state);
+  }
+
+  function linkOf(r) {
+    if (!state.piece) return "";
+    return (state.linked || []).includes(r.id) ? `<span class="linked">✓ linked to ${esc(state.aim)}</span>`
+      : `<a class="link" tabindex="0" data-id="${r.id}" title="Keep this page as the one that the code comes from">Link to ${esc(state.aim)}</a>`;
   }
 
   function later() {
@@ -155,7 +162,7 @@
     switch (m.type) {
       case "start": {
         const what = m.mode === "ask" ? `Asking: ${m.question}` : `${m.mode === "explain" ? "Explaining" : m.mode === "auto" ? "Matching" : "Finding theory for"} ${m.filename || ""}${m.where ? " (" + m.where + ")" : ""}`;
-        state = { results: m.mode === "auto" ? state.results : [], answer: "", status: what + "...", notes: [], query: "", stage: "", done: false };
+        state = { results: m.mode === "auto" ? state.results : [], answer: "", status: what + "...", notes: [], query: "", stage: "", done: false, piece: m.piece, aim: m.aim, linked: [] };
         break;
       }
       case "status":
@@ -165,7 +172,11 @@
         state.results = m.results;
         state.query = m.query;
         state.stage = m.stage;
+        state.linked = m.linked;
         if (m.stage === "quick") state.status = state.status.replace(/\.\.\.$/, "") + ": refining...";
+        break;
+      case "linked":
+        state.linked = m.linked;
         break;
       case "token":
         state.answer += m.text;
@@ -193,6 +204,7 @@
     const t = e.target.closest("a");
     if (!t) return;
     if (t.classList.contains("open")) vscode.postMessage({ type: "open", id: +t.dataset.id });
+    if (t.classList.contains("link")) vscode.postMessage({ type: "link", id: +t.dataset.id, piece: state.piece });
     if (t.classList.contains("more")) {
       const body = t.previousElementSibling;
       body.classList.toggle("collapsed");
@@ -206,6 +218,10 @@
         setTimeout(() => card.classList.remove("flash"), 1200);
       }
     }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches("a[tabindex]")) e.target.click();
   });
 
   $("askform").addEventListener("submit", (e) => {
