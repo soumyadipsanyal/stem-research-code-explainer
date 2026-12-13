@@ -3,7 +3,7 @@
   "displayName": "Research Library",
   "description": "Shortcuts that pull up the theory behind your code from your own books and papers.",
   "publisher": "research-library",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "license": "GPL-3.0-or-later",
   "private": true,
   "engines": { "vscode": "^1.85.0" },

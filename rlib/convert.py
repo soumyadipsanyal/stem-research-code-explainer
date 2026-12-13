@@ -35,7 +35,7 @@ class Meta:
     kind: str  # "book" or "paper"
 
 
-_MARKER = None  # (converter, text_from_rendered) cached after first load
+_MARKER = None  # what _load_marker gives, kept after the first time
 _PAGE_SEP = re.compile(r"^\{(\d+)\}-{10,}\s*$", re.M)
 # Chapter PDFs downloaded from Cambridge Core: "09.0_pp_80_160_Importance_sampling_Monte_Carlo_methods.pdf"
 _CHAPTER = re.compile(r"^\d+(?:\.\d+)?_pp_([0-9ivxlcdm]+)_([0-9ivxlcdm]+)_(.+)$", re.I)
@@ -120,21 +120,21 @@ def convert(pdf: Path, engine_name: str | None = None, max_pages: int | None = N
 # ---------------------------------------------------------------- marker
 
 def _load_marker():
+    """The parts of Marker that are needed here, and its models."""
     global _MARKER
     if _MARKER is None:
-        from marker.converters.pdf import PdfConverter  # noqa: F401  (import check)
-        from marker.models import create_model_dict
-        from marker.output import text_from_rendered
+        with embed.LOADING:  # not while the search models load
+            from marker.config.parser import ConfigParser
+            from marker.converters.pdf import PdfConverter
+            from marker.models import create_model_dict
+            from marker.output import text_from_rendered
 
-        _MARKER = (create_model_dict(), text_from_rendered)
+            _MARKER = (ConfigParser, PdfConverter, text_from_rendered, create_model_dict())
     return _MARKER
 
 
 def _convert_marker(pdf: Path, max_pages: int) -> list[Page]:
-    from marker.config.parser import ConfigParser
-    from marker.converters.pdf import PdfConverter
-
-    models, text_from_rendered = _load_marker()
+    ConfigParser, PdfConverter, text_from_rendered, models = _load_marker()
     opts = {
         "output_format": "markdown",
         "paginate_output": True,

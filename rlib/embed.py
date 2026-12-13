@@ -15,7 +15,10 @@ import numpy as np
 from . import config
 
 log = logging.getLogger("rlib.embed")
-_lock = threading.Lock()
+# Held while the AI libraries are imported and while a model loads, here and in convert.py. While transformers loads
+# a model, it replaces functions of PyTorch for the whole program: a model that another thread loads at that moment
+# comes out without its weights.
+LOADING = threading.RLock()
 _embedder = None
 _reranker = None
 
@@ -83,49 +86,57 @@ def _load(cls, name: str, first_file: str, **kw):
         folder = Path(snapshot_download(name, local_files_only=True))  # only looks, and may find half a download
         if (folder / first_file).exists():
             return cls(str(folder), **kw)
-    except Exception as e:
+    except RuntimeError:  # the model is here but does not load, for example because the graphics memory is full
+        raise
+    except Exception as e:  # OSError, ValueError or TypeError, depending on the file that is missing
         log.info("%s is not (completely) on this computer: %s", name, type(e).__name__)
     return cls(name, **kw)
 
 
 def embedder():
     global _embedder
-    with _lock:
-        if _embedder is None:
-            cfg = config.load()["embed"]
-            if cfg["model"] == "hash":
-                _embedder = _HashEmbedder()
-            else:
-                from sentence_transformers import SentenceTransformer
+    if _embedder is None:  # asked before LOADING is taken too, so that no search waits while Marker loads
+        with LOADING:
+            if _embedder is None:
+                _embedder = _load_embedder(config.load()["embed"])
+    return _embedder
 
-                dev = device()
-                m = _load(SentenceTransformer, cfg["model"], "modules.json", device=dev,
-                          model_kwargs=_fp16_kwargs(dev))
-                if dev == "cuda":
-                    m = m.half()
-                m.max_seq_length = 1024
-                _embedder = m
-                _release_cache(dev)
-        return _embedder
+
+def _load_embedder(cfg: dict):
+    if cfg["model"] == "hash":
+        return _HashEmbedder()
+    from sentence_transformers import SentenceTransformer
+
+    dev = device()
+    m = _load(SentenceTransformer, cfg["model"], "modules.json", device=dev, model_kwargs=_fp16_kwargs(dev))
+    if dev == "cuda":
+        m = m.half()
+    m.max_seq_length = 1024
+    _release_cache(dev)
+    return m
 
 
 def reranker():
     global _reranker
-    with _lock:
-        cfg = config.load()["embed"]
-        if not cfg.get("reranker"):
-            return None
-        if _reranker is None:
-            from sentence_transformers import CrossEncoder
+    cfg = config.load()["embed"]
+    if not cfg.get("reranker"):
+        return None
+    if _reranker is None:
+        with LOADING:
+            if _reranker is None:
+                _reranker = _load_reranker(cfg)
+    return _reranker
 
-            dev = device()
-            r = _load(CrossEncoder, cfg["reranker"], "config.json", device=dev, max_length=512,
-                      model_kwargs=_fp16_kwargs(dev))
-            if dev == "cuda":
-                r.model.half()
-            _reranker = r
-            _release_cache(dev)
-        return _reranker
+
+def _load_reranker(cfg: dict):
+    from sentence_transformers import CrossEncoder
+
+    dev = device()
+    m = _load(CrossEncoder, cfg["reranker"], "config.json", device=dev, max_length=512, model_kwargs=_fp16_kwargs(dev))
+    if dev == "cuda":
+        m.model.half()
+    _release_cache(dev)
+    return m
 
 
 def encode(texts: list[str]) -> np.ndarray:

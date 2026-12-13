@@ -42,10 +42,12 @@ def _setup_logging() -> None:
 def _warm() -> None:
     """Load the models this computer uses, if any, so that the first search does not wait for them."""
     try:
-        STATE["search"] = search.method()
+        with embed.LOADING:  # until all of them are there: a PDF that waits in the inbox is read after that
+            STATE["search"] = search.method()
+            if STATE["search"] == "models":
+                embed.warm()
+                log.info("embedding model and reranker loaded")
         if STATE["search"] == "models":
-            embed.warm()
-            log.info("embedding model and reranker loaded")
             added = ingest.add_missing_vectors()
             if added:
                 log.info("%d passages added without the search models now have vectors", added)
